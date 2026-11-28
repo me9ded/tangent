@@ -67,8 +67,17 @@
         <h2 class="hero-lab" id="hero-lab">Your list today</h2>
         <p class="hero-val" id="hero-val"></p>
         <p class="hero-sub" id="hero-sub"></p>
+        <p class="hero-sub" id="hero-total" hidden></p>
+        <div class="hero-chart" id="hero-chart" hidden></div>
         <p class="vs" id="vs" hidden></p>
         <div class="mv" id="mv"></div>
+      </section>
+
+      <section id="holdings" aria-labelledby="hold-h" hidden>
+        <div class="wl-head">
+          <h2 id="hold-h">Holdings <small id="hold-count"></small></h2>
+        </div>
+        <ul class="wl" id="hold"></ul>
       </section>
 
       <div class="wl-head">
@@ -84,7 +93,7 @@
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
         Add a stock
       </button>
-      <p class="foot">Tap a change to switch between percent and dollars. Swipe a stock left to remove it. The S&amp;P 500 and Nasdaq-100 are measured by the SPY and QQQ funds that track them. Prices can lag a little, and none of this is investment advice.</p>
+      <p class="foot">Tap a change to switch between percent and dollars. Swipe a stock left to remove it. Open a stock to add the shares you own. The S&amp;P 500 and Nasdaq-100 are measured by the SPY and QQQ funds that track them. Prices can lag a little, and none of this is investment advice.</p>
     </section>
 
     <!-- Search -->
@@ -146,7 +155,7 @@
 
       <section class="group" aria-labelledby="about-h">
         <h2 id="about-h">About</h2>
-        <p class="muted">Prices come from Finnhub, live while the US market is open. Charts are recorded on this phone while Tangent is open. Your key and your list never leave this phone, except that the key is sent to Finnhub.</p>
+        <p class="muted">Prices come from Finnhub, live while the US market is open. Charts are recorded on this phone while Tangent is open. Your key, your list and your holdings never leave this phone, except that the key is sent to Finnhub.</p>
         <p class="muted">Prices can lag a little. Tangent is not investment advice.</p>
         <p class="fine" id="version"></p>
       </section>
@@ -191,6 +200,28 @@
       </button>
     </div>
     <div class="install-body" id="install-body"></div>
+  </section>
+</div>
+
+<!-- Your shares in a stock -->
+<div class="scrim" id="pos-sheet" hidden>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="pos-title">
+    <div class="sheet-head">
+      <h2 id="pos-title" tabindex="-1">Your shares</h2>
+      <button class="x" type="button" data-close aria-label="Close">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+      </button>
+    </div>
+    <form class="pos-form" id="pos-form" autocomplete="off" novalidate>
+      <label for="pos-shares">Shares you own</label>
+      <input id="pos-shares" type="text" inputmode="decimal" enterkeyhint="next" autocomplete="off" spellcheck="false" placeholder="10" aria-describedby="pos-err pos-hint">
+      <label for="pos-cost">Average cost per share <small>Optional, in US dollars. Gives you your total return.</small></label>
+      <input id="pos-cost" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" spellcheck="false" placeholder="$0.00" aria-describedby="pos-err">
+      <p class="warn" id="pos-err" role="alert" hidden></p>
+      <p class="fine" id="pos-hint"></p>
+      <button class="bigbtn" type="submit">Save</button>
+      <button class="pill-btn danger" type="button" id="pos-remove" hidden>Remove from holdings</button>
+    </form>
   </section>
 </div>
 

@@ -1,24 +1,32 @@
-/* The watchlist. Rows are kept per symbol and repainted in place, so a refresh doesn't rebuild logos
-   or flicker. In "Moves" order rows slide to their new places, but never while a finger is on the
-   list. Swipe a row left to remove it (Undo puts it back); in "Mine" order, drag the handle. */
-import { $, el, usd, reduced } from "../util.js";
-import { S, quotes, saveWatch } from "../state.js";
+/* Holdings and the watchlist. Rows are kept per symbol and repainted in place, so a refresh doesn't
+   rebuild logos or flicker. When the order changes (Moves, or holdings by value) rows slide to their
+   new places, but never while a finger is on the list. Swipe a watchlist row left to remove it (Undo
+   puts it back); in "Mine" order, drag the handle. Holdings can't be swiped away: removing one is a
+   choice made on its stock page. */
+import { $, el, reduced, sharesLabel } from "../util.js";
+import { S, quotes, saveWatch, isHeld, holdingOf } from "../state.js";
 import { dpOf } from "../market.js";
 import { cachedProfile } from "../finnhub.js";
 import { logoInto } from "../logos.js";
 import { vizEl, paintViz } from "../chart.js";
-import { chgButton, pxEl, paintChg } from "./bits.js";
+import { chgButton, pxEl, pxText, paintChg } from "./bits.js";
 import { showToast } from "./toast.js";
 import { openPage } from "./stock.js";
 import { removeStock } from "./watch.js";
 
+/** The watchlist: stocks you follow but don't hold, in the chosen order. */
 function sorted() {
-  const list = S.watch.slice();
+  const list = S.watch.filter((w) => !isHeld(w));
   if (S.sortMode === "az") list.sort((a, b) => a.sym.localeCompare(b.sym));
   else if (S.sortMode === "moves") list.sort((a, b) => (dpOf(b.sym) ?? -1e9) - (dpOf(a.sym) ?? -1e9));
   return list;
 }
-const rows = new Map();
+/** Holdings, the biggest first. */
+function heldSorted() {
+  const val = (w) => { const q = quotes.get(w.sym); return q ? q.c * w.shares : -1; };
+  return S.watch.filter(isHeld).sort((a, b) => val(b) - val(a));
+}
+const rows = new Map(), holdRows = new Map();
 const GRIP_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.7"/><circle cx="15" cy="6" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="18" r="1.7"/><circle cx="15" cy="18" r="1.7"/></svg>';
 
 /* ---------- don't move rows under a finger ---------- */
@@ -44,8 +52,8 @@ function makeRow(w) {
   grip.addEventListener("keydown", (e) => {
     if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
     e.preventDefault();
-    const from = S.watch.findIndex((x) => x.sym === w.sym);
-    moveStock(from, from + (e.key === "ArrowUp" ? -1 : 1), { announce: true });
+    const from = sorted().findIndex((x) => x.sym === w.sym);
+    moveStock(w.sym, from + (e.key === "ArrowUp" ? -1 : 1), { announce: true });
   });
   const row = el("button", "wl-row");
   row.type = "button";
@@ -64,44 +72,86 @@ function makeRow(w) {
   initSwipe(li, main);
   return li;
 }
+/* A holding's row: what your shares are worth, and their change. */
+function makeHoldRow(w) {
+  const li = el("li");
+  li.dataset.sym = w.sym;
+  const main = el("div", "wl-main");
+  const row = el("button", "wl-row");
+  row.type = "button";
+  const logo = el("span", "logo");
+  logoInto(logo, w.sym);
+  const id = el("span", "wl-id");
+  id.append(el("b", null, w.sym), el("small", "hold-n"));
+  row.append(logo, id, vizEl(w.sym));
+  row.addEventListener("click", () => openPage(w.sym, { opener: row }));
+  const px = el("div", "wl-px");
+  px.append(pxEl(w.sym), chgButton(w.sym));
+  px.addEventListener("click", () => openPage(w.sym, { opener: row }));
+  main.append(row, px);
+  li.append(main);
+  return li;
+}
+function paintHoldRow(li) {
+  const w = holdingOf(li.dataset.sym);
+  if (!w) return;
+  li.querySelector(".hold-n").textContent = sharesLabel(w.shares);
+  li.querySelector(".wl-row").setAttribute("aria-label", w.name + ", " + sharesLabel(w.shares) + ", open price page");
+  li.querySelectorAll(".px, button.chg").forEach((n) => { n.dataset.shares = String(w.shares); });
+  paintRow(li);
+}
 function paintRow(li) {
   const sym = li.dataset.sym;
   const q = quotes.get(sym);
-  li.querySelectorAll(".px").forEach((n) => { n.textContent = q ? usd(q.c) : "–"; });
+  li.querySelectorAll(".px").forEach((n) => { n.textContent = pxText(n, q); });
   li.querySelectorAll("button.chg").forEach(paintChg);
   li.querySelectorAll(".viz").forEach(paintViz);
   const logo = li.querySelector(".logo");
   if (logo && !logo.classList.contains("has-logo") && (cachedProfile(sym) || {}).logo) logoInto(logo, sym);
 }
 
-/** Draws the list. opts.now skips the wait for fingers (the person asked for this order);
-    opts.flip: false skips the slide (a drag already put the row where it goes). */
+const count = (n) => n + (n === 1 ? " stock" : " stocks");
+/** Makes the rows for a list's stocks (painting the ones already there) and drops the rest. */
+function sync(map, list, make, paint) {
+  const keep = new Set(list.map((w) => w.sym));
+  for (const [s, li] of map) if (!keep.has(s)) { if (li === openRow) openRow = null; li.remove(); map.delete(s); }
+  for (const w of list) {
+    let li = map.get(w.sym);
+    if (!li) { li = make(w); map.set(w.sym, li); }
+    paint(li);
+  }
+}
+
+/** Draws holdings and the watchlist. opts.now skips the wait for fingers (the person asked for this
+    order); opts.flip: false skips the slide (a drag already put the row where it goes). */
 export function renderList(opts = {}) {
   document.querySelectorAll("#sort button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.sort === S.sortMode ? "true" : "false"));
   const ul = $("wl");
-  ul.classList.toggle("reorder", S.sortMode === "mine" && S.watch.length > 1);
-  const list = sorted();
-  const keep = new Set(list.map((w) => w.sym));
-  for (const [s, li] of rows) if (!keep.has(s)) { if (li === openRow) openRow = null; li.remove(); rows.delete(s); }
-  for (const w of list) {
-    const li = rows.get(w.sym);
-    if (li) paintRow(li);
-    else rows.set(w.sym, makeRow(w));
-  }
-  $("wl-count").textContent = S.watch.length + (S.watch.length === 1 ? " stock" : " stocks");
-
-  const want = list.map((w) => rows.get(w.sym));
+  const list = sorted(), held = heldSorted();
+  ul.classList.toggle("reorder", S.sortMode === "mine" && list.length > 1);
+  sync(holdRows, held, makeHoldRow, paintHoldRow);
+  sync(rows, list, makeRow, paintRow);
+  $("holdings").hidden = !held.length;
+  $("hold-count").textContent = count(held.length);
+  $("wl-count").textContent = count(list.length);
+  $("sort").hidden = list.length < 2;
+  place($("hold"), held.map((w) => holdRows.get(w.sym)), opts, !opts.now);
+  place(ul, list.map((w) => rows.get(w.sym)), opts, !opts.now && S.sortMode === "moves");
+}
+/** Puts a list's rows in order, sliding the ones that moved. With wait, a reorder waits while
+    someone's touching or scrolling the list (new rows go at the end meanwhile). */
+function place(ul, want, opts, wait) {
   const shown = [...ul.children];
   const placed = want.filter((li) => li.isConnected);
   const moved = placed.some((li, i) => shown[i] !== li);
-  if (moved && !opts.now && S.sortMode === "moves" && busy()) {
+  if (moved && wait && busy()) {
     // Someone's touching or scrolling the list: add new rows at the end now, reorder once it's quiet.
     for (const li of want) if (!li.isConnected) ul.append(li);
     clearTimeout(retryT);
     retryT = setTimeout(() => renderList(), Math.max(120, quietAt - Date.now() + 50));
     return;
   }
-  if (moved && openRow) closeSwipe(openRow);
+  if (moved && openRow && ul.contains(openRow)) closeSwipe(openRow);
   const flip = moved && opts.flip !== false && !reduced && typeof Element.prototype.animate === "function";
   const before = flip ? new Map(placed.map((li) => [li, li.getBoundingClientRect().top])) : null;
   const focused = document.activeElement;
@@ -179,16 +229,21 @@ function initSwipe(li, main) {
 }
 
 /* ---------- reordering, for the "Mine" sort ---------- */
-function moveStock(from, to, opts = {}) {
-  const watch = S.watch;
-  if (from < 0 || from >= watch.length) return;
-  to = Math.max(0, Math.min(watch.length - 1, to));
+/** Moves a stock to place `to` among the watchlist's rows. Held stocks keep their places in the saved
+    order; the watchlist's stocks take the new order around them. */
+function moveStock(sym, to, opts = {}) {
+  const vis = S.watch.filter((w) => !isHeld(w));
+  const from = vis.findIndex((w) => w.sym === sym);
+  if (from < 0) return;
+  to = Math.max(0, Math.min(vis.length - 1, to));
   if (to === from) return;
-  const [w] = watch.splice(from, 1);
-  watch.splice(to, 0, w);
+  const [w] = vis.splice(from, 1);
+  vis.splice(to, 0, w);
+  let k = 0;
+  S.watch = S.watch.map((x) => (isHeld(x) ? x : vis[k++]));
   saveWatch();
   renderList({ now: true, flip: opts.flip });
-  if (opts.announce) showToast(w.sym + " moved to " + (to + 1) + " of " + watch.length, 1400);
+  if (opts.announce) showToast(w.sym + " moved to " + (to + 1) + " of " + vis.length, 1400);
 }
 function startDrag(e, li) {
   if (S.sortMode !== "mine" || (e.pointerType === "mouse" && e.button !== 0)) return;
@@ -244,7 +299,7 @@ function startDrag(e, li) {
     li.classList.remove("dragging");
     ul.classList.remove("dragging");
     document.body.classList.remove("dragging-row");
-    moveStock(from, to, { flip: false });
+    moveStock(li.dataset.sym, to, { flip: false });
   };
   grip.addEventListener("pointermove", move);
   grip.addEventListener("pointerup", end);
@@ -253,9 +308,9 @@ function startDrag(e, li) {
 }
 
 export function initList() {
-  const ul = $("wl"), view = $("v-home");
+  const view = $("v-home");
   const quiet = () => { quietAt = Date.now() + SETTLE_MS; };
-  ul.addEventListener("pointerdown", () => { touching = true; quiet(); });
+  for (const ul of [$("wl"), $("hold")]) ul.addEventListener("pointerdown", () => { touching = true; quiet(); });
   for (const t of ["pointerup", "pointercancel"]) window.addEventListener(t, () => { if (touching) { touching = false; quiet(); } });
   view.addEventListener("scroll", quiet, { passive: true });
   // A tap anywhere else closes a row that's swiped open.

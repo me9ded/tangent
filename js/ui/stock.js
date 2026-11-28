@@ -1,18 +1,21 @@
 /* The price page for one stock: a view pushed over the tabs (a dialog for screen readers) at #SYM,
    so a reload comes back to it and the back gesture closes it. Built once per open; after that the
    numbers update in place. Scrubbing the chart moves the headline to that moment. */
-import { $, el, usd, pct, asObj, compact, dateLabel } from "../util.js";
-import { S, quotes, yearCache, stats, watchOf, names, nameOf, getKey } from "../state.js";
+import { $, el, usd, pct, asObj, compact, dateLabel, shareNum } from "../util.js";
+import { S, quotes, yearCache, stats, watchOf, names, nameOf, getKey, holdingOf, heldList } from "../state.js";
+import { summarize } from "../portfolio.js";
 import { fh, profile, cachedProfile } from "../finnhub.js";
 import { recordQuote } from "../history.js";
 import { nyClock, minLabel } from "../time.js";
-import { mergeQuote, quoteWhen, dayShort } from "../quote.js";
+import { mergeQuote, quoteWhen, dayShort, sessionDay, latestDay } from "../quote.js";
 import { logoInto, paintLogos } from "../logos.js";
-import { chartSection, paintChart, resetScrub, scrubPoint } from "../chart.js";
+import { dayChart, closeFor } from "../chart.js";
+import { series } from "../history.js";
 import { liveSync, isLive } from "../live.js";
 import { rangeBar, paintRange, chgInto, bothAbs, dirOf } from "./bits.js";
 import { openLayer, isOpen, back } from "./layers.js";
 import { addStock, removeStock } from "./watch.js";
+import { openPositionSheet } from "./position.js";
 
 /* The stats grid. The first six come with every quote; the rest come from Finnhub's basic financials
    and company profile, and are hidden when Finnhub doesn't have them (ETFs, new listings). */
@@ -89,9 +92,73 @@ function paintAbout(sym) {
   box.hidden = !rows.length;
 }
 
+/* ---------- your position, when you hold the stock ---------- */
+const PLUS_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>';
+const POS_CELLS = [["value", "Value"], ["shares", "Shares"], ["cost", "Average cost"], ["weight", "% of holdings"], ["day", "Today's return"], ["total", "Total return"]];
+function positionSection(sym) {
+  const sec = el("section", "sec pos");
+  sec.id = "pg-pos";
+  const head = el("div", "pos-head");
+  const edit = el("button", "link", "Edit");
+  edit.type = "button";
+  edit.setAttribute("aria-label", "Edit your " + sym + " position");
+  edit.addEventListener("click", () => openPositionSheet(sym, edit));
+  head.append(el("h3", "lab", "Your position"), edit);
+  const grid = el("div", "grid");
+  grid.id = "pos-grid";
+  for (const [k, label] of POS_CELLS) {
+    const c = el("div", "cell");
+    c.dataset.k = k;
+    c.append(el("span", null, label), el("b", null, "–"));
+    grid.append(c);
+  }
+  const add = el("button", "wl-add");
+  add.type = "button";
+  add.id = "pos-add";
+  add.innerHTML = PLUS_ICON;
+  add.append("Add shares you own");
+  add.addEventListener("click", () => openPositionSheet(sym, add));
+  sec.append(head, grid, add);
+  return sec;
+}
+function paintPosition() {
+  const sym = S.pageSym, sec = $("pg-pos");
+  if (!sym || !sec) return;
+  const w = holdingOf(sym);
+  sec.querySelector(".pos-head").hidden = !w;
+  $("pos-grid").hidden = !w;
+  $("pos-add").hidden = !!w;
+  if (!w) return;
+  const q = quotes.get(sym), held = heldList();
+  const r = summarize(held, (s) => quotes.get(s), latestDay(held.map((x) => quotes.get(x.sym)))).rows.find((x) => x.sym === sym);
+  const cell = (k, text, dir) => {
+    const c = sec.querySelector('[data-k="' + k + '"]'), b = c.querySelector("b");
+    c.hidden = text == null;
+    b.className = dir || "";
+    if (typeof text === "string") b.textContent = text;
+    return b;
+  };
+  cell("value", r.value == null ? "–" : usd(r.value));
+  cell("shares", shareNum(w.shares));
+  cell("cost", w.cost ? usd(w.cost) : null);
+  cell("weight", held.length > 1 && r.weight != null ? (r.weight * 100).toFixed(1) + "%" : null);
+  // This stock's own latest session, which may be an earlier day than today.
+  const today = nyClock().day, day = sessionDay(q);
+  const dayCell = sec.querySelector('[data-k="day"]');
+  dayCell.querySelector("span").textContent = !day || day === today ? "Today's return" : "Return on " + dayShort(day, today);
+  const dg = q && Number.isFinite(q.d) ? w.shares * q.d : null;
+  if (dg == null) cell("day", "–");
+  else { const v = Math.round(dg * 100) / 100; chgInto(cell("day", true, dirOf(v)), v, bothAbs(dg, q.dp)); }
+  if (r.gain == null) cell("total", null);
+  else { const v = Math.round(r.gain * 100) / 100; chgInto(cell("total", true, dirOf(v)), v, bothAbs(r.gain, r.gainPct)); }
+}
+
 export function paintWatchBtn() {
   const wb = $("pg-watch");
-  if (!S.pageSym || wb.dataset.armed === "1") return;
+  if (!S.pageSym) return;
+  // A stock you hold stays followed; removing it is "Remove from holdings" on its position.
+  wb.hidden = !!holdingOf(S.pageSym);
+  if (wb.dataset.armed === "1") return;
   const on = !!watchOf(S.pageSym);
   wb.setAttribute("aria-pressed", on ? "true" : "false");
   wb.textContent = on ? "Watching" : "Watch";
@@ -104,13 +171,19 @@ function paintDd(dd, d, dp) {
   dd.classList.toggle("up", v > 0);
   dd.classList.toggle("down", v < 0);
 }
+/** Today's chart on the open stock page (a new one for each page). */
+let chart = null;
+const pageSeries = () => {
+  const s = S.pageSym && series(S.pageSym);
+  return s ? { day: s.day, pts: s.pts, pc: closeFor(s, quotes.get(S.pageSym)) } : null;
+};
 export function paintPageNumbers() {
   const sym = S.pageSym;
-  if (!sym || !$("pg-px")) return;
-  paintChart();
+  if (!sym || !$("pg-px") || !chart) return;
+  chart.paint();
   const q = quotes.get(sym);
   const today = nyClock().day;
-  const sp = scrubPoint();
+  const sp = chart.point();
   if (sp) {
     $("pg-px").textContent = usd(sp.price);
     paintDd($("pg-dd"), sp.pc > 0 ? sp.price - sp.pc : NaN, sp.pc > 0 ? ((sp.price - sp.pc) / sp.pc) * 100 : NaN);
@@ -128,6 +201,7 @@ export function paintPageNumbers() {
     c.querySelector("b").textContent = vals[k] == null ? "" : vals[k];
     if (k in dates) c.querySelector("small").textContent = dates[k];
   }
+  paintPosition();
 }
 
 export function openPage(sym, opts = {}) {
@@ -135,7 +209,7 @@ export function openPage(sym, opts = {}) {
   if (opts.name && !watchOf(sym)) names.set(sym, opts.name);
   const reopen = isOpen(page);
   S.pageSym = sym;
-  resetScrub();
+  chart = dayChart({ id: "pg-chart", get: pageSeries, onScrub: paintPageNumbers });
 
   const head = $("pg-head");
   head.textContent = "";
@@ -188,14 +262,14 @@ export function openPage(sym, opts = {}) {
   about.hidden = true;
   const aboutGrid = el("div", "grid");
   about.append(el("h3", "lab", "About"), aboutGrid);
-  body.append(top, chartSection(paintPageNumbers), day, year, nums, about, el("p", "about", "Today's range marks the open and the previous close. Times are New York time (ET). Prices and company data come from Finnhub and can lag a little."));
+  body.append(top, chart.section, positionSection(sym), day, year, nums, about, el("p", "about", "Today's range marks the open and the previous close. Times are New York time (ET). Prices and company data come from Finnhub and can lag a little."));
   paintPageNumbers();
 
   if (reopen) {
     try { history.replaceState(history.state, "", "#" + sym); } catch (e) {}
     title.focus({ preventScroll: true });
   } else {
-    openLayer(page, { opener: opts.opener, focus: title, url: "#" + sym, onClose: () => { S.pageSym = null; resetScrub(); liveSync(); } });
+    openLayer(page, { opener: opts.opener, focus: title, url: "#" + sym, onClose: () => { S.pageSym = null; chart.reset(); liveSync(); } });
   }
   liveSync();
 
@@ -244,5 +318,4 @@ export function initStock() {
     } else addStock(sym, nameOf(sym));
     paintWatchBtn();
   });
-  window.addEventListener("resize", () => { if (S.pageSym) paintChart(); });
 }

@@ -378,6 +378,10 @@ body.dragging-row { cursor: grabbing; user-select: none; -webkit-user-select: no
   font-weight: 600;
   font-size: 0.95rem;
 }
+/* holdings: the hero's chart sits inside the hero's own padding */
+.hero .chart-sec { padding: 14px 0 2px; }
+.hero .chart { height: 150px; }
+.hero-sub .dd { font-size: inherit; }
 .foot { padding: 20px var(--gr) 0 var(--gl); color: var(--faint); font-size: 0.8rem; line-height: 1.5; }
 
 /* ---------- search ---------- */
@@ -396,6 +400,7 @@ body.dragging-row { cursor: grabbing; user-select: none; -webkit-user-select: no
 .group { display: grid; gap: 12px; margin-top: 14px; padding: 18px 20px 20px; border-radius: 18px; background: var(--surface); }
 .group h2 { font-size: 1rem; font-weight: 650; }
 .btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.pill-btn.danger { color: var(--down); }
 .pill-btn { min-height: 40px; padding: 8px 16px; border: 0; border-radius: 999px; background: var(--raise); color: var(--ink); font-weight: 600; font-size: 0.9rem; box-shadow: inset 0 0 0 1px var(--hair); }
 
 /* ---------- tab bar ---------- */
@@ -438,11 +443,18 @@ body.dragging-row { cursor: grabbing; user-select: none; -webkit-user-select: no
 .lab { font-size: 0.95rem; font-weight: 650; }
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; }
 .cell { min-width: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--hair); }
-.cell span { color: var(--dim); font-size: 0.9rem; }
-.cell span small { display: block; margin-top: 1px; color: var(--faint); font-size: 0.75rem; }
-.cell span small:empty { display: none; }
+.cell > span { color: var(--dim); font-size: 0.9rem; }
+.cell > span small { display: block; margin-top: 1px; color: var(--faint); font-size: 0.75rem; }
+.cell > span small:empty { display: none; }
 .cell b a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--hair-strong); text-underline-offset: 3px; }
 .cell b { font-weight: 500; font-size: 0.95rem; white-space: nowrap; }
+.cell b.up { color: var(--up); }
+.cell b.down { color: var(--down); }
+.pos-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.pos-head .link { padding: 0; }
+.pos .wl-add { margin-top: 0; }
+/* One figure per row: returns like "▲ $1,234.56 (12.34%)" need the width. */
+.pos .grid { grid-template-columns: minmax(0, 1fr); }
 .about { padding: 8px var(--gr) 0 var(--gl); max-width: var(--w); margin-inline: auto; color: var(--faint); font-size: 0.82rem; line-height: 1.5; }
 @media (max-width: 380px) { .grid { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: no-preference) {
@@ -501,6 +513,27 @@ body.dragging-row { cursor: grabbing; user-select: none; -webkit-user-select: no
 .sheet h2 { font-size: 1.3rem; font-weight: 650; letter-spacing: -0.015em; line-height: 1.2; text-wrap: balance; }
 .x { flex: none; width: 34px; height: 34px; margin-left: auto; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--surface); }
 .install-body { display: grid; gap: 14px; }
+.pos-form { display: grid; gap: 8px; }
+.pos-form label { font-weight: 600; font-size: 0.92rem; }
+.pos-form label small { display: block; margin-top: 2px; color: var(--faint); font-weight: 500; font-size: 0.8rem; }
+.pos-form input + label { margin-top: 10px; }
+.pos-form input {
+  height: 48px;
+  padding: 0 16px;
+  border: 1px solid var(--hair-strong);
+  border-radius: 14px;
+  background: var(--raise);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.pos-form input::placeholder { color: var(--faint); opacity: 1; }
+.pos-form input:focus { outline: none; border-color: var(--ink); }
+.pos-form input[aria-invalid="true"] { border-color: var(--down); }
+.pos-form .warn { color: var(--down); }
+.pos-form .bigbtn { margin-top: 6px; }
+.pos-form .pill-btn { justify-self: center; }
 .install-body p { color: var(--dim); line-height: 1.5; }
 @media (prefers-reduced-motion: no-preference) {
   .scrim:not([hidden]) { animation: fade-in 0.2s ease; }

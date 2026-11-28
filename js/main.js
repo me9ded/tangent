@@ -19,6 +19,7 @@ import { initSearch } from "./ui/searchtab.js";
 import { initSettings } from "./ui/settings.js";
 import { initKey, connectKey, keepStorage } from "./ui/key.js";
 import { initInstall } from "./ui/install.js";
+import { initPosition } from "./ui/position.js";
 import { initPtr } from "./ui/ptr.js";
 
 loadState();
@@ -34,6 +35,7 @@ initSearch();
 initSettings();
 initKey();
 initInstall();
+initPosition();
 
 /* ---------- refreshing ---------- */
 $("refresh").addEventListener("click", () => {

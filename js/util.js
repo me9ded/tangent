@@ -32,6 +32,34 @@ export function compact(v) {
   }
   return sign + Math.round(a);
 }
+/** A share count: up to six decimals, no trailing zeros ("10", "2.5", "1,234.125"). */
+export const shareNum = (v) => v.toLocaleString("en-US", { maximumFractionDigits: 6 });
+export const sharesLabel = (v) => shareNum(v) + (v === 1 ? " share" : " shares");
+/** The decimal separator people type on this phone: "," in much of Europe and in French Canada. */
+export const decimalSep = () => ((1.5).toLocaleString().includes(",") ? "," : ".");
+/** A number someone typed: "2.5", "1,234.50", "$182.50", "2,5" or "1 234,5" where the phone uses a
+    decimal comma. A lone separator followed by exactly three digits ("1,234") is read as grouping
+    when it isn't this phone's decimal separator; otherwise a single separator is the decimal point.
+    NaN when it isn't a plain positive number. */
+export function parseAmount(text, dec = ".") {
+  const t = String(text == null ? "" : text).trim().replace(/^\$/, "").replace(/[\s\u00a0\u202f'_]/g, "");
+  if (!/^[\d.,]*\d[\d.,]*$/.test(t)) return NaN;
+  // Where the decimal point is: the last separator when both kinds appear; a lone one unless it
+  // looks like grouping. -1 for a whole number.
+  const dot = t.lastIndexOf("."), comma = t.lastIndexOf(",");
+  let at = -1;
+  if (dot >= 0 && comma >= 0) at = Math.max(dot, comma);
+  else if (dot >= 0 || comma >= 0) {
+    const i = Math.max(dot, comma), sep = t[i];
+    if (t.indexOf(sep) === i && !(sep !== dec && /^[1-9]\d{0,2}[.,]\d{3}$/.test(t))) at = i;
+  }
+  const whole = at >= 0 ? t.slice(0, at) : t, frac = at >= 0 ? t.slice(at + 1) : "";
+  if (/[.,]/.test(frac)) return NaN;
+  // Grouping splits the whole part into threes, with one kind of separator.
+  if (/[.,]/.test(whole) && !/^\d{1,3}(\.\d{3})+$|^\d{1,3}(,\d{3})+$/.test(whole)) return NaN;
+  const n = whole.replace(/[.,]/g, "") + (at >= 0 ? "." + frac : "");
+  return /^(\d+\.?\d*|\.\d+)$/.test(n) ? Number(n) : NaN;
+}
 /** "2026-07-03" → "Jul 3, 2026"; anything else → "". */
 export const dateLabel = (d) => (typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) ? new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : "");
 

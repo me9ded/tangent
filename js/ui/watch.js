@@ -8,13 +8,13 @@ import { showToast } from "./toast.js";
 import { render } from "./home.js";
 import { paintWatchBtn } from "./stock.js";
 
-/** Returns true if the stock is on the list afterwards. */
-export function addStock(sym, name) {
+/** Returns true if the stock is on the list afterwards. opts.quiet: no "added" toast (the caller says more). */
+export function addStock(sym, name, opts = {}) {
   if (watchOf(sym)) return true;
   if (S.watch.length >= MAX_WATCH) { showToast("Your list is full at " + MAX_WATCH + " stocks. Remove one first.", 2800); return false; }
   S.watch.push({ sym, name: name || sym });
   saveWatch();
-  showToast(sym + " added");
+  if (!opts.quiet) showToast(sym + " added");
   render();
   paintWatchBtn();
   liveSync();

@@ -1,11 +1,11 @@
 /* Live trades over Finnhub's WebSocket, while the US market is open and Tangent is on screen. */
-import { esc, usd, reduced } from "./util.js";
-import { S, quotes, getKey } from "./state.js";
+import { esc, reduced } from "./util.js";
+import { S, quotes, getKey, isHeld } from "./state.js";
 import { regular, saveQuotes, updateListDay, BENCHMARKS } from "./market.js";
 import { record } from "./history.js";
 import { applyTrade } from "./quote.js";
 import { paintViz } from "./chart.js";
-import { paintChg, paintRange } from "./ui/bits.js";
+import { paintChg, paintRange, pxText } from "./ui/bits.js";
 import { paintStatus } from "./ui/status.js";
 import { renderHero } from "./ui/hero.js";
 import { renderList } from "./ui/list.js";
@@ -80,8 +80,8 @@ function summary() {
   // The first trade of a session moves the list into it; every row's day label changes with it.
   if (updateListDay() !== day) document.querySelectorAll("button.chg[data-sym]").forEach(paintChg);
   renderHero();
-  // Keeps "Moves" order current; rows wait until nobody's touching the list.
-  if (S.sortMode === "moves") renderList();
+  // Keeps "Moves" order (and holdings by value) current; rows wait until nobody's touching the list.
+  if (S.sortMode === "moves" || S.watch.some(isHeld)) renderList();
 }
 function onTrades(list) {
   const before = new Map();
@@ -110,7 +110,7 @@ function paintTicks() {
     const q = quotes.get(s);
     if (!q) continue;
     document.querySelectorAll('.px[data-px="' + esc(s) + '"]').forEach((n) => {
-      n.textContent = usd(q.c);
+      n.textContent = pxText(n, q);
       if (dir && !reduced) {
         n.classList.remove("tick-up", "tick-down");
         void n.offsetWidth;

@@ -1,5 +1,5 @@
 /* Small pieces drawn in several places: changes, prices and range bars. */
-import { el, usd, store } from "../util.js";
+import { el, usd, store, sharesLabel } from "../util.js";
 import { S, quotes, yearCache, nameOf } from "../state.js";
 import { sessionDay, onDay, dayShort } from "../quote.js";
 import { nyClock } from "../time.js";
@@ -21,14 +21,18 @@ export const pctAbs = (v) => Math.abs(v).toFixed(2) + "%";
 /** "$2.00 (1.01%)" without a sign; the arrow carries the direction. */
 export const bothAbs = (d, dp) => usd(Math.abs(d)) + " (" + pctAbs(dp) + ")";
 
+/** For a holding's row (data-shares), numbers are for your shares rather than for one share. */
+const sharesOf = (n) => { const k = Number(n.dataset.shares); return k > 0 ? k : 0; };
+
 /** The change on a watchlist row: percent or dollars (tap to switch), plus the day when that row's
-    numbers are from an older session than the rest of the list. */
+    numbers are from an older session than the rest of the list. On a holding, dollars are what your
+    shares made. */
 export function paintChg(b) {
-  const sym = b.dataset.sym, q = quotes.get(sym);
+  const sym = b.dataset.sym, q = quotes.get(sym), k = sharesOf(b);
   const v = q && Number.isFinite(q.dp) ? q.dp : null;
   if (v == null) { b.classList.remove("up", "down"); b.textContent = "–"; b.setAttribute("aria-label", "No change data for " + sym); return; }
   const usdMode = S.chgMode === "usd";
-  const d = Number.isFinite(q.d) ? q.d : 0;
+  const d = (Number.isFinite(q.d) ? q.d : 0) * (k || 1);
   // Up or down by the number shown, rounded, so "0.00%" is never green or red (but a big stock's
   // +$28.00 still is when its percent rounds to 0.00%).
   const r2 = (x) => Math.round(x * 100) / 100;
@@ -42,7 +46,7 @@ export function paintChg(b) {
   const today = nyClock().day, day = sessionDay(q);
   if (day && S.listDay && day < S.listDay) b.append(el("span", "tag", dayShort(day, today)));
   const dir = Math.sign(r2(v) || r2(d));
-  b.setAttribute("aria-label", nameOf(sym) + (dir > 0 ? " up " : dir < 0 ? " down " : " unchanged, ") + pctAbs(v) + ", " + usd(Math.abs(d)) + " " + onDay(day, today) + ". Tap to switch percent or dollars.");
+  b.setAttribute("aria-label", nameOf(sym) + (dir > 0 ? " up " : dir < 0 ? " down " : " unchanged, ") + pctAbs(v) + ", " + usd(Math.abs(d)) + (k ? " on your " + sharesLabel(k) : "") + " " + onDay(day, today) + ". Tap to switch percent or dollars.");
 }
 export function chgButton(sym) {
   const b = el("button", "chg");
@@ -57,10 +61,12 @@ export function chgButton(sym) {
   });
   return b;
 }
+/** A row's price, or on a holding's row what your shares are worth. */
+export const pxText = (n, q) => (q ? usd(q.c * (sharesOf(n) || 1)) : "–");
 export function pxEl(sym, cls) {
-  const q = quotes.get(sym);
-  const n = el("span", "px" + (cls ? " " + cls : ""), q ? usd(q.c) : "–");
+  const n = el("span", "px" + (cls ? " " + cls : ""));
   n.dataset.px = sym;
+  n.textContent = pxText(n, quotes.get(sym));
   return n;
 }
 
