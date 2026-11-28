@@ -1,9 +1,9 @@
 /* The price page for one stock: a view pushed over the tabs (a dialog for screen readers) at #SYM,
    so a reload comes back to it and the back gesture closes it. Built once per open; after that the
    numbers update in place. Scrubbing the chart moves the headline to that moment. */
-import { $, el, usd, asObj } from "../util.js";
-import { S, quotes, yearCache, watchOf, names, nameOf, getKey } from "../state.js";
-import { fh, profile } from "../finnhub.js";
+import { $, el, usd, pct, asObj, compact, dateLabel } from "../util.js";
+import { S, quotes, yearCache, stats, watchOf, names, nameOf, getKey } from "../state.js";
+import { fh, profile, cachedProfile } from "../finnhub.js";
 import { recordQuote } from "../history.js";
 import { nyClock, minLabel } from "../time.js";
 import { mergeQuote, quoteWhen, dayShort } from "../quote.js";
@@ -14,7 +14,80 @@ import { rangeBar, paintRange, chgInto, bothAbs, dirOf } from "./bits.js";
 import { openLayer, isOpen, back } from "./layers.js";
 import { addStock, removeStock } from "./watch.js";
 
-const CELLS = [["o", "Open"], ["pc", "Previous close"], ["h", "Day high"], ["l", "Day low"], ["yh", "52-week high"], ["yl", "52-week low"]];
+/* The stats grid. The first six come with every quote; the rest come from Finnhub's basic financials
+   and company profile, and are hidden when Finnhub doesn't have them (ETFs, new listings). */
+const CELLS = [
+  ["o", "Open"], ["pc", "Previous close"], ["h", "Day high"], ["l", "Day low"], ["yh", "52-week high"], ["yl", "52-week low"],
+  ["cap", "Market cap"], ["pe", "P/E ratio"], ["eps", "EPS"], ["div", "Dividend yield"], ["beta", "Beta"],
+  ["vol", "Avg. volume"], ["ret", "52-week return"], ["shares", "Shares out"]
+];
+const ALWAYS = new Set(["o", "pc", "h", "l", "yh", "yl"]);
+const NOTES = { pe: "Trailing 12 months", eps: "Trailing 12 months", vol: "Last 10 days", div: "Yearly, at today's price" };
+const firstNum = (...vs) => vs.find((v) => Number.isFinite(v));
+const signedMoney = (v) => (v < 0 ? "−" + usd(-v) : usd(v));
+function statValues(sym) {
+  const q = quotes.get(sym) || {}, y = yearCache.get(sym) || {}, m = stats.get(sym) || {}, p = asObj(cachedProfile(sym));
+  const cap = firstNum(m.marketCapitalization, p.marketCapitalization);
+  const pe = firstNum(m.peTTM, m.peBasicExclExtraTTM, m.peExclExtraTTM);
+  const eps = firstNum(m.epsTTM, m.epsBasicExclExtraItemsTTM, m.epsExclExtraItemsTTM);
+  const div = firstNum(m.dividendYieldIndicatedAnnual, m.currentDividendYieldTTM);
+  const vol = m["10DayAverageTradingVolume"], ret = m["52WeekPriceReturnDaily"], shares = p.shareOutstanding;
+  return {
+    o: usd(q.o), pc: usd(q.pc), h: usd(q.h), l: usd(q.l), yh: usd(y.hi), yl: usd(y.lo),
+    // Finnhub gives market cap, volume and shares in millions.
+    cap: cap > 0 ? "$" + compact(cap * 1e6) : null,
+    // A P/E below zero (losing money) isn't meaningful, so it's left out like most apps do.
+    pe: pe > 0 ? pe.toFixed(2) : null,
+    eps: Number.isFinite(eps) ? signedMoney(eps) : null,
+    div: div > 0 ? div.toFixed(2) + "%" : null,
+    beta: Number.isFinite(m.beta) ? m.beta.toFixed(2) : null,
+    vol: vol > 0 ? compact(vol * 1e6) : null,
+    ret: Number.isFinite(ret) ? pct(ret) : null,
+    shares: shares > 0 ? compact(shares * 1e6) : null
+  };
+}
+/* The 52-week high and low cells say when they happened (or "Today" when today set a new one). */
+function yearDates(sym) {
+  const q = quotes.get(sym) || {}, y = yearCache.get(sym) || {};
+  return {
+    yh: q.c > y.hi ? "Today" : dateLabel(y.hiDate),
+    yl: q.c < y.lo ? "Today" : dateLabel(y.loDate)
+  };
+}
+const EXCHANGES = [[/NASDAQ/i, "Nasdaq"], [/NYSE ARCA/i, "NYSE Arca"], [/NYSE AMERICAN|NYSE MKT|AMERICAN STOCK/i, "NYSE American"], [/NEW YORK STOCK EXCHANGE|^NYSE/i, "NYSE"], [/CBOE|BATS/i, "Cboe"]];
+const exchangeName = (x) => { if (typeof x !== "string" || !x) return ""; const m = EXCHANGES.find(([re]) => re.test(x)); return m ? m[1] : x.split(" - ")[0]; };
+function webUrl(s) {
+  try { const u = new URL(String(s)); return u.protocol === "https:" || u.protocol === "http:" ? u : null; } catch (e) { return null; }
+}
+/** About the company, from its Finnhub profile: built once the profile arrives. */
+function paintAbout(sym) {
+  const box = $("pg-about");
+  if (!box || S.pageSym !== sym) return;
+  const p = asObj(cachedProfile(sym));
+  const rows = [];
+  if (typeof p.finnhubIndustry === "string" && p.finnhubIndustry) rows.push(["Industry", p.finnhubIndustry]);
+  const ex = exchangeName(p.exchange);
+  if (ex) rows.push(["Exchange", ex]);
+  if (dateLabel(p.ipo)) rows.push(["Listed since", dateLabel(p.ipo)]);
+  const web = webUrl(p.weburl);
+  if (web) {
+    const a = el("a", null, web.hostname.replace(/^www\./, ""));
+    a.href = web.href;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    rows.push(["Website", a]);
+  }
+  const grid = box.querySelector(".grid");
+  grid.textContent = "";
+  for (const [label, v] of rows) {
+    const c = el("div", "cell");
+    const b = el("b");
+    b.append(v);
+    c.append(el("span", null, label), b);
+    grid.append(c);
+  }
+  box.hidden = !rows.length;
+}
 
 export function paintWatchBtn() {
   const wb = $("pg-watch");
@@ -47,9 +120,14 @@ export function paintPageNumbers() {
     paintDd($("pg-dd"), q && q.d, q && q.dp);
     $("pg-when").textContent = q ? quoteWhen(q, today, isLive()) : "";
   }
-  const m = yearCache.get(sym);
-  const vals = { o: q && q.o, pc: q && q.pc, h: q && q.h, l: q && q.l, yh: m && m.hi, yl: m && m.lo };
-  for (const [k] of CELLS) { const b = document.querySelector('#pg-grid [data-k="' + k + '"] b'); if (b) b.textContent = usd(vals[k]); }
+  const vals = statValues(sym), dates = yearDates(sym);
+  for (const [k] of CELLS) {
+    const c = document.querySelector('#pg-grid [data-k="' + k + '"]');
+    if (!c) continue;
+    c.hidden = vals[k] == null;
+    c.querySelector("b").textContent = vals[k] == null ? "" : vals[k];
+    if (k in dates) c.querySelector("small").textContent = dates[k];
+  }
 }
 
 export function openPage(sym, opts = {}) {
@@ -97,11 +175,20 @@ export function openPage(sym, opts = {}) {
   for (const [k, label] of CELLS) {
     const c = el("div", "cell");
     c.dataset.k = k;
-    c.append(el("span", null, label), el("b", null, "–"));
+    const name = el("span", null, label);
+    // The 52-week high and low say when; P/E, EPS, volume and dividend say over what period.
+    if (k === "yh" || k === "yl" || NOTES[k]) name.append(el("small", null, NOTES[k] || ""));
+    c.append(name, el("b", null, "–"));
+    c.hidden = !ALWAYS.has(k);
     grid.append(c);
   }
   nums.append(el("h3", "lab", "Stats"), grid);
-  body.append(top, chartSection(paintPageNumbers), day, year, nums, el("p", "about", "Today's range marks the open and the previous close. Times are New York time (ET). Prices come from Finnhub and can lag a little."));
+  const about = el("section", "sec");
+  about.id = "pg-about";
+  about.hidden = true;
+  const aboutGrid = el("div", "grid");
+  about.append(el("h3", "lab", "About"), aboutGrid);
+  body.append(top, chartSection(paintPageNumbers), day, year, nums, about, el("p", "about", "Today's range marks the open and the previous close. Times are New York time (ET). Prices and company data come from Finnhub and can lag a little."));
   paintPageNumbers();
 
   if (reopen) {
@@ -121,8 +208,9 @@ export function openPage(sym, opts = {}) {
   }).catch(() => {});
   fh("/stock/metric", { symbol: sym, metric: "all" }, { ttl: 12 * 3600e3, high: true }).then((j) => {
     const m = asObj(j && j.metric);
+    stats.set(sym, m);
     const hi = m["52WeekHigh"], lo = m["52WeekLow"];
-    if (Number.isFinite(hi) && Number.isFinite(lo) && hi > lo) yearCache.set(sym, { hi, lo });
+    if (Number.isFinite(hi) && Number.isFinite(lo) && hi > lo) yearCache.set(sym, { hi, lo, hiDate: m["52WeekHighDate"], loDate: m["52WeekLowDate"] });
     if (S.pageSym === sym) { paintPageNumbers(); body.querySelectorAll('.rng[data-kind="year"]').forEach(paintRange); }
   }).catch(() => {});
   profile(sym, true).then((p) => {
@@ -131,6 +219,7 @@ export function openPage(sym, opts = {}) {
       names.set(sym, p.name);
       if (S.pageSym === sym) sub.textContent = p.name;
     }
+    if (S.pageSym === sym) { paintAbout(sym); paintPageNumbers(); }
   }).catch(() => {});
 }
 

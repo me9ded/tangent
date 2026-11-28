@@ -433,6 +433,9 @@ body.dragging-row { cursor: grabbing; user-select: none; -webkit-user-select: no
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; }
 .cell { min-width: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--hair); }
 .cell span { color: var(--dim); font-size: 0.9rem; }
+.cell span small { display: block; margin-top: 1px; color: var(--faint); font-size: 0.75rem; }
+.cell span small:empty { display: none; }
+.cell b a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--hair-strong); text-underline-offset: 3px; }
 .cell b { font-weight: 500; font-size: 0.95rem; white-space: nowrap; }
 .about { padding: 8px var(--gr) 0 var(--gl); max-width: var(--w); margin-inline: auto; color: var(--faint); font-size: 0.82rem; line-height: 1.5; }
 @media (max-width: 380px) { .grid { grid-template-columns: 1fr; } }

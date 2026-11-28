@@ -30,6 +30,8 @@ export const S = {
 export const quotes = new Map();
 /** 52-week high and low per symbol, from /stock/metric. */
 export const yearCache = new Map();
+/** Finnhub's basic financials per symbol (the "metric" object from /stock/metric). */
+export const stats = new Map();
 /** Company names for stocks that aren't on the watchlist (from search), so a stock page can show them. */
 export const names = new Map();
 
