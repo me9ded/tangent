@@ -4,7 +4,8 @@ const subs = (page) => page.evaluate(() => [...window.__fakeWS.subs].sort());
 
 test("subscribes to the watchlist while the market is open", async ({ page }) => {
   await openApp(page);
-  await expect.poll(() => subs(page)).toEqual(["AAPL", "MSFT", "NVDA", "TSLA"]);
+  // The watchlist, plus the S&P 500 and Nasdaq-100 funds for comparison.
+  await expect.poll(() => subs(page)).toEqual(["AAPL", "MSFT", "NVDA", "QQQ", "SPY", "TSLA"]);
   expect(await page.evaluate(() => window.__fakeWS.open().url)).toContain("token=test-key-123");
 });
 

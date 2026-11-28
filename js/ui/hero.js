@@ -2,9 +2,9 @@
    symbol), so a live update never rebuilds a button someone is about to tap or has focused. */
 import { $, el, usd, pct } from "../util.js";
 import { S, quotes, getKey } from "../state.js";
-import { dpOf } from "../market.js";
+import { dpOf, BENCHMARKS } from "../market.js";
 import { nyClock } from "../time.js";
-import { onDay } from "../quote.js";
+import { onDay, sessionDay } from "../quote.js";
 import { chgInto, pctAbs, dirOf } from "./bits.js";
 import { openPage } from "./stock.js";
 
@@ -27,7 +27,26 @@ export function renderHero() {
   chgInto(val, v, pctAbs(v));
   val.className = "hero-val " + dirOf(v);
   $("hero-sub").textContent = "Average move of " + rows.length + " stocks · " + (up ? up + " up" : "none up");
+  paintVs("Your list", v);
   paintMovers(rows.length >= MOVERS_MIN ? rows : []);
+}
+
+/** "Your list +0.98% · S&P 500 +0.42% · Nasdaq-100 +0.61%": the same day's move, side by side. A
+    benchmark whose numbers are from another day than yours is left out rather than compared. */
+export function paintVs(label, mine) {
+  const box = $("vs");
+  const items = [[label, mine]];
+  for (const [sym, name] of BENCHMARKS) {
+    const q = quotes.get(sym);
+    if (q && Number.isFinite(q.dp) && sessionDay(q) === S.listDay) items.push([name, Math.round(q.dp * 100) / 100]);
+  }
+  box.hidden = items.length < 2;
+  box.textContent = "";
+  for (const [name, v] of items) {
+    const i = el("span", "vs-i");
+    i.append(el("span", null, name + " "), el("b", dirOf(v), pct(v)));
+    box.append(i);
+  }
 }
 
 function paintMovers(rows) {

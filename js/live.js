@@ -1,7 +1,7 @@
 /* Live trades over Finnhub's WebSocket, while the US market is open and Tangent is on screen. */
 import { esc, usd, reduced } from "./util.js";
 import { S, quotes, getKey } from "./state.js";
-import { regular, saveQuotes, updateListDay } from "./market.js";
+import { regular, saveQuotes, updateListDay, BENCHMARKS } from "./market.js";
 import { record } from "./history.js";
 import { applyTrade } from "./quote.js";
 import { paintViz } from "./chart.js";
@@ -60,7 +60,8 @@ function liveRetry() {
 }
 function liveSend(o) { try { if (live.ws && live.open) live.ws.send(JSON.stringify(o)); } catch (e) {} }
 function liveSubscribe() {
-  const want = new Set(S.watch.map((w) => w.sym));
+  // At most 40 stocks + 2 benchmarks + an open stock page: under Finnhub's 50 symbols.
+  const want = new Set([...S.watch.map((w) => w.sym), ...BENCHMARKS.map(([s]) => s)]);
   if (S.pageSym) want.add(S.pageSym);
   for (const s of want) if (!live.subs.has(s)) { liveSend({ type: "subscribe", symbol: s }); live.subs.add(s); }
   for (const s of [...live.subs]) if (!want.has(s)) { liveSend({ type: "unsubscribe", symbol: s }); live.subs.delete(s); }

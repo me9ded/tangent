@@ -1,4 +1,4 @@
-const { test, expect, openApp } = require("./fixtures");
+const { test, expect, openApp, TUE_CLOSE } = require("./fixtures");
 
 const symbols = (page) => page.locator("#wl .wl-id b").allTextContents();
 
@@ -15,6 +15,27 @@ test("lists prices, your list's average move and today's movers", async ({ page 
   await expect(page.locator("#hero-sub")).toHaveText("Average move of 4 stocks · 2 up");
   await expect(page.locator("#mv .mv-row .mv-sym")).toHaveText(["NVDA", "AAPL", "TSLA", "MSFT"]);
   await expect(page.locator("#mkt")).toHaveText("Market open· 10:59 AM ET");
+});
+
+test("your list next to the market, live", async ({ page, finnhub }) => {
+  await openApp(page);
+  const vs = page.locator("#vs .vs-i");
+  await expect(vs).toHaveText(["Your list +0.98%", "S&P 500 +0.42%", "Nasdaq-100 −0.23%"]);
+  await expect(vs.nth(1).locator("b")).toHaveClass(/up/);
+  await expect(vs.nth(2).locator("b")).toHaveClass(/down/);
+  // The funds are refreshed and streamed with the list, but aren't on it.
+  await expect(page.locator("#wl li")).toHaveCount(4);
+  const quoted = finnhub.calls.filter((c) => c.path === "/quote").map((c) => c.sym);
+  expect(quoted).toEqual(expect.arrayContaining(["SPY", "QQQ"]));
+  await expect.poll(() => page.evaluate(() => [...window.__fakeWS.subs])).toContain("SPY");
+  await page.evaluate(() => window.__fakeWS.push([{ s: "SPY", p: 609.44, t: Date.now() }]));
+  await expect(vs.nth(1)).toHaveText("S&P 500 +2.00%");
+});
+
+test("a fund whose numbers are from another day isn't compared", async ({ page, finnhub }) => {
+  finnhub.quoteTFor.QQQ = TUE_CLOSE;
+  await openApp(page);
+  await expect(page.locator("#vs .vs-i")).toHaveText(["Your list +0.98%", "S&P 500 +0.42%"]);
 });
 
 test("sort modes", async ({ page }) => {
