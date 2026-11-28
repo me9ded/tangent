@@ -32,7 +32,8 @@ export function removeStock(sym) {
   const gone = S.watch[at];
   S.watch.splice(at, 1);
   saveWatch();
-  showToast(sym + " removed", 5000, { label: "Undo", run: () => restoreStock(gone, at) });
+  const n = gone.alerts ? gone.alerts.length : 0;
+  showToast(sym + " removed" + (n ? " with its " + (n === 1 ? "alert" : n + " alerts") : ""), 5000, { label: "Undo", run: () => restoreStock(gone, at) });
   render();
   paintWatchBtn();
   liveSync();

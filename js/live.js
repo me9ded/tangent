@@ -10,6 +10,7 @@ import { paintStatus } from "./ui/status.js";
 import { renderHero } from "./ui/hero.js";
 import { renderList } from "./ui/list.js";
 import { paintPageNumbers } from "./ui/stock.js";
+import { checkAlerts } from "./ui/alerts.js";
 
 const FH_WS = "wss://ws.finnhub.io";
 export const live = { ws: null, open: false, subs: new Set(), retry: 0, timer: 0, lastTick: 0 };
@@ -125,6 +126,7 @@ function paintTicks() {
   }
   ticks.clear();
   if (S.pageSym) paintPageNumbers();
+  checkAlerts();
   if (now - lastSummary >= 2000) summary();
   else if (!summaryT) summaryT = setTimeout(summary, 2000 - (now - lastSummary));
   if (now - lastSave > 10000) { lastSave = now; S.quotesAt = now; saveQuotes(); }

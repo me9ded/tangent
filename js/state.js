@@ -1,6 +1,7 @@
 /* App state shared between modules. Modules change fields on S (imported bindings can't be reassigned). */
-import { store, asObj } from "./util.js";
+import { store, asObj, asArr } from "./util.js";
 import { cleanPosition } from "./portfolio.js";
+import { cleanAlert } from "./alerts.js";
 
 export const MAX_WATCH = 40;
 export const DEFAULT_WATCH = [
@@ -12,8 +13,8 @@ export const DEFAULT_WATCH = [
 
 export const S = {
   /** The stocks Tangent follows, in your order: { sym, name }, plus { shares, cost } for the ones you
-      hold (cost: average paid per share, optional). Held stocks show under Holdings, the rest under
-      Watchlist; all of them are refreshed, streamed and recorded. */
+      hold (cost: average paid per share, optional) and { alerts: [...] } (see alerts.js). Held stocks
+      show under Holdings, the rest under Watchlist; all of them are refreshed, streamed and recorded. */
   watch: [],
   sortMode: "moves",
   chgMode: "pct",
@@ -46,6 +47,8 @@ export function loadState() {
     .map((w) => {
       const o = { sym: w.sym, name: w.name }, p = cleanPosition(w.shares, w.cost);
       if (p) { o.shares = p.shares; if (p.cost) o.cost = p.cost; }
+      const alerts = asArr(w.alerts).map(cleanAlert).filter(Boolean);
+      if (alerts.length) o.alerts = alerts;
       return o;
     })
     .slice(0, MAX_WATCH);

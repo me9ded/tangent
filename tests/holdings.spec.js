@@ -138,14 +138,14 @@ test.describe("with holdings", () => {
     await expect(cell(page, "value").locator("b")).toHaveText("$2,500.00");
     await expect(cell(page, "total").locator("b")).toHaveText("▲ Up $500.00 (25.00%)");
     // Focus goes back to the Edit button.
-    await expect(page.locator("#pg-pos .pos-head .link")).toBeFocused();
+    await expect(page.locator("#pos-edit")).toBeFocused();
     expect((await savedWatch(page)).find((w) => w.sym === "AAPL")).toEqual({ sym: "AAPL", name: "Apple", shares: 12.5, cost: 160 });
   });
 
   test("removing a position keeps the stock on the watchlist, and Undo brings it back", async ({ page }) => {
     await openHome(page);
     await page.locator("#hold .wl-row", { hasText: "AAPL" }).click();
-    await page.locator("#pg-pos .pos-head .link").click();
+    await page.locator("#pos-edit").click();
     await page.locator("#pos-remove").click();
     await expect(page.locator("#pos-sheet")).toBeHidden();
     await expect(page.locator("#toast-msg")).toHaveText("AAPL removed from your holdings");
@@ -238,7 +238,7 @@ test.describe("shots", () => {
       await page.waitForTimeout(400);
       await page.locator("#pg-pos").scrollIntoViewIfNeeded();
       await shot(scheme, "holdings-page");
-      await page.locator("#pg-pos .pos-head .link").click();
+      await page.locator("#pos-edit").click();
       await page.waitForTimeout(400);
       await shot(scheme, "holdings-sheet");
       await page.goBack();

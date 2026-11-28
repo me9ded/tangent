@@ -20,6 +20,7 @@ import { initSettings } from "./ui/settings.js";
 import { initKey, connectKey, keepStorage } from "./ui/key.js";
 import { initInstall } from "./ui/install.js";
 import { initPosition } from "./ui/position.js";
+import { loadAlerts, initAlerts } from "./ui/alerts.js";
 import { initPtr } from "./ui/ptr.js";
 
 loadState();
@@ -36,6 +37,8 @@ initSettings();
 initKey();
 initInstall();
 initPosition();
+loadAlerts();
+initAlerts();
 
 /* ---------- refreshing ---------- */
 $("refresh").addEventListener("click", () => {
@@ -94,6 +97,11 @@ refreshAll(false, true);
 if (getKey()) keepStorage();
 if (startSym) openPage(startSym, { opener: null });
 window.addEventListener("hashchange", () => { const s = symFromHash(); if (s && s !== S.pageSym) openPage(s, { opener: null }); });
+// Tapping an alert's notification while Tangent is open (sw.js) opens that stock.
+if (navigator.serviceWorker) navigator.serviceWorker.addEventListener("message", (e) => {
+  const sym = e.data && e.data.type === "open" ? e.data.sym : null;
+  if (typeof sym === "string" && US_TICKER.test(sym)) openPage(sym, { opener: null });
+});
 
 /* Updates: a new service worker waits until you tap Reload, so the app never swaps under you. */
 if ("serviceWorker" in navigator && location.protocol !== "file:") {

@@ -7,6 +7,7 @@ import { renderHero } from "./hero.js";
 import { renderList } from "./list.js";
 import { paintSettings } from "./settings.js";
 import { paintSearchMarks } from "./searchtab.js";
+import { checkAlerts } from "./alerts.js";
 
 export function render() {
   const has = !!getKey();
@@ -18,4 +19,5 @@ export function render() {
   renderList();
   paintSettings();
   paintSearchMarks();
+  checkAlerts();
 }

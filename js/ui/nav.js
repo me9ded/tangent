@@ -2,7 +2,7 @@
    own scroll position, and focus moves to the view's heading so screen readers announce it. */
 import { $, reduced } from "../util.js";
 
-export const TABS = ["home", "search", "settings"];
+export const TABS = ["home", "search", "alerts", "settings"];
 let current = "home";
 const scrollTops = {};
 const listeners = [];

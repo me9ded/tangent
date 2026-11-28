@@ -16,6 +16,7 @@ import { rangeBar, paintRange, chgInto, bothAbs, dirOf } from "./bits.js";
 import { openLayer, isOpen, back } from "./layers.js";
 import { addStock, removeStock } from "./watch.js";
 import { openPositionSheet } from "./position.js";
+import { alertsSection, paintAlerts, checkAlerts } from "./alerts.js";
 
 /* The stats grid. The first six come with every quote; the rest come from Finnhub's basic financials
    and company profile, and are hidden when Finnhub doesn't have them (ETFs, new listings). */
@@ -93,7 +94,6 @@ function paintAbout(sym) {
 }
 
 /* ---------- your position, when you hold the stock ---------- */
-const PLUS_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>';
 const POS_CELLS = [["value", "Value"], ["shares", "Shares"], ["cost", "Average cost"], ["weight", "% of holdings"], ["day", "Today's return"], ["total", "Total return"]];
 function positionSection(sym) {
   const sec = el("section", "sec pos");
@@ -101,9 +101,15 @@ function positionSection(sym) {
   const head = el("div", "pos-head");
   const edit = el("button", "link", "Edit");
   edit.type = "button";
+  edit.id = "pos-edit";
   edit.setAttribute("aria-label", "Edit your " + sym + " position");
   edit.addEventListener("click", () => openPositionSheet(sym, edit));
-  head.append(el("h3", "lab", "Your position"), edit);
+  const add = el("button", "link", "Add shares");
+  add.type = "button";
+  add.id = "pos-add";
+  add.setAttribute("aria-label", "Add the " + sym + " shares you own");
+  add.addEventListener("click", () => openPositionSheet(sym, add));
+  head.append(el("h3", "lab", "Your position"), edit, add);
   const grid = el("div", "grid");
   grid.id = "pos-grid";
   for (const [k, label] of POS_CELLS) {
@@ -112,22 +118,19 @@ function positionSection(sym) {
     c.append(el("span", null, label), el("b", null, "–"));
     grid.append(c);
   }
-  const add = el("button", "wl-add");
-  add.type = "button";
-  add.id = "pos-add";
-  add.innerHTML = PLUS_ICON;
-  add.append("Add shares you own");
-  add.addEventListener("click", () => openPositionSheet(sym, add));
-  sec.append(head, grid, add);
+  const none = el("p", "muted", "Add the shares you own to see what they're worth and how they're doing.");
+  none.id = "pos-none";
+  sec.append(head, grid, none);
   return sec;
 }
 function paintPosition() {
   const sym = S.pageSym, sec = $("pg-pos");
   if (!sym || !sec) return;
   const w = holdingOf(sym);
-  sec.querySelector(".pos-head").hidden = !w;
+  $("pos-edit").hidden = !w;
   $("pos-grid").hidden = !w;
   $("pos-add").hidden = !!w;
+  $("pos-none").hidden = !!w;
   if (!w) return;
   const q = quotes.get(sym), held = heldList();
   const r = summarize(held, (s) => quotes.get(s), latestDay(held.map((x) => quotes.get(x.sym)))).rows.find((x) => x.sym === sym);
@@ -262,8 +265,9 @@ export function openPage(sym, opts = {}) {
   about.hidden = true;
   const aboutGrid = el("div", "grid");
   about.append(el("h3", "lab", "About"), aboutGrid);
-  body.append(top, chart.section, positionSection(sym), day, year, nums, about, el("p", "about", "Today's range marks the open and the previous close. Times are New York time (ET). Prices and company data come from Finnhub and can lag a little."));
+  body.append(top, chart.section, positionSection(sym), alertsSection(sym), day, year, nums, about, el("p", "about", "Today's range marks the open and the previous close. Times are New York time (ET). Prices and company data come from Finnhub and can lag a little."));
   paintPageNumbers();
+  paintAlerts();
 
   if (reopen) {
     try { history.replaceState(history.state, "", "#" + sym); } catch (e) {}
@@ -278,6 +282,7 @@ export function openPage(sym, opts = {}) {
     if (!(q && q.c > 0)) return;
     quotes.set(sym, mergeQuote(quotes.get(sym), q));
     recordQuote(sym, q);
+    checkAlerts();
     if (S.pageSym === sym) { paintPageNumbers(); body.querySelectorAll(".rng").forEach(paintRange); }
   }).catch(() => {});
   fh("/stock/metric", { symbol: sym, metric: "all" }, { ttl: 12 * 3600e3, high: true }).then((j) => {
