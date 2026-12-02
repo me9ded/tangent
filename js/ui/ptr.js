@@ -1,6 +1,7 @@
 /* Pull down at the top of Home to refresh (touch only; the refresh button and the R key do the same). */
 import { $ } from "../util.js";
 import { layerCount } from "./layers.js";
+import { buzz } from "../native.js";
 
 const THRESHOLD = 64, MAX = 112;
 
@@ -29,7 +30,7 @@ export function initPtr(refresh) {
     const d = Math.min(MAX, dy * 0.55);
     place(d);
     const over = d >= THRESHOLD;
-    if (over && !armed && navigator.vibrate) navigator.vibrate(8);
+    if (over && !armed) buzz("tick");
     armed = over;
   }, { passive: false });
   const end = () => {

@@ -15,6 +15,7 @@ import { showTab, onTab, currentTab } from "./nav.js";
 import { addStock } from "./watch.js";
 import { openPage } from "./stock.js";
 import { keepStorage } from "./key.js";
+import { isNative, plugin, notifId, buzz } from "../native.js";
 
 const LOG_MAX = 20;
 const X_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>';
@@ -55,16 +56,23 @@ function wentOff(fired, now) {
   paintBadge();
   const one = fired.length === 1 ? fired[0] : null;
   showToast(one ? one.text : fired.length + " alerts went off", 8000, { label: "View", run: () => (one ? openPage(one.sym) : showTab("alerts")) });
-  try { if (navigator.vibrate) navigator.vibrate([90, 60, 90]); } catch (e) {}
+  buzz("alert");
   for (const f of fired) notify(f);
 }
-/** A system notification, when you've allowed them. Tapping it opens the stock (see sw.js). */
+/** A system notification, when you've allowed them. Tapping it opens the stock (see sw.js, or
+    the LocalNotifications listener in main.js inside the iOS app). */
 async function notify(f) {
+  const q = quotes.get(f.sym);
+  const body = q ? "Now " + usd(q.c) : "";
+  const ln = plugin("LocalNotifications");
+  if (ln) {
+    try { await ln.schedule({ notifications: [{ id: notifId(f.sym), title: f.text, body, extra: { sym: f.sym } }] }); } catch (e) {}
+    return;
+  }
   try {
     if (typeof Notification === "undefined" || Notification.permission !== "granted" || !navigator.serviceWorker) return;
     const reg = await navigator.serviceWorker.getRegistration();
-    const q = quotes.get(f.sym);
-    if (reg) await reg.showNotification(f.text, { body: q ? "Now " + usd(q.c) : "", tag: "tangent-" + f.sym, icon: "icons/icon-192.png", data: { sym: f.sym } });
+    if (reg) await reg.showNotification(f.text, { body, tag: "tangent-" + f.sym, icon: "icons/icon-192.png", data: { sym: f.sym } });
   } catch (e) {}
 }
 function paintBadge() {
@@ -76,6 +84,8 @@ function paintBadge() {
   }
   if (unseen === badgeShown) return;
   badgeShown = unseen;
+  // WKWebView has no app badge; inside the iOS app the tab's dot is enough.
+  if (isNative()) return;
   try {
     if (unseen && navigator.setAppBadge) navigator.setAppBadge(unseen).catch(() => {});
     else if (!unseen && navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {});
@@ -313,8 +323,25 @@ async function holdAwake() {
   } catch (e) { lock = null; }
 }
 function letSleep() { const l = lock; lock = null; if (l) l.release().catch(() => {}); }
+/** Inside the iOS app: "granted", "denied" or "prompt", from iOS itself. */
+async function nativePermission(ask) {
+  const ln = plugin("LocalNotifications");
+  if (!ln) return "denied";
+  try {
+    const r = await (ask ? ln.requestPermissions() : ln.checkPermissions());
+    return r.display === "granted" || r.display === "denied" ? r.display : "prompt";
+  } catch (e) { return "denied"; }
+}
+function paintNativeNotif(perm) {
+  const state = $("notif-state"), btn = $("notif-on");
+  btn.hidden = perm !== "prompt";
+  state.textContent = perm === "granted" ? "Alerts also show as notifications."
+    : perm === "denied" ? "Notifications are off for Tangent. Turn them on in iPhone Settings, Notifications, Tangent."
+    : "Alerts can also show as notifications, with a sound.";
+}
 function paintNotif() {
   const state = $("notif-state"), btn = $("notif-on");
+  if (isNative()) { nativePermission(false).then(paintNativeNotif); return; }
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent || "");
   const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
   btn.hidden = true;
@@ -349,6 +376,7 @@ export function initAlerts() {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) holdAwake(); });
   holdAwake();
   $("notif-on").addEventListener("click", async () => {
+    if (isNative()) { paintNativeNotif(await nativePermission(true)); return; }
     try { await Notification.requestPermission(); } catch (e) {}
     paintNotif();
   });

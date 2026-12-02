@@ -22,6 +22,7 @@ import { initInstall } from "./ui/install.js";
 import { initPosition } from "./ui/position.js";
 import { loadAlerts, initAlerts } from "./ui/alerts.js";
 import { initPtr } from "./ui/ptr.js";
+import { isNative, plugin, statusBarFor } from "./native.js";
 
 loadState();
 loadHist();
@@ -102,9 +103,17 @@ if (navigator.serviceWorker) navigator.serviceWorker.addEventListener("message",
   const sym = e.data && e.data.type === "open" ? e.data.sym : null;
   if (typeof sym === "string" && US_TICKER.test(sym)) openPage(sym, { opener: null });
 });
+// Inside the iOS app, alert notifications come from iOS instead; tapping one opens the stock the same way.
+const localNotifs = plugin("LocalNotifications");
+if (localNotifs) localNotifs.addListener("localNotificationActionPerformed", (e) => {
+  const sym = e && e.notification && e.notification.extra ? e.notification.extra.sym : null;
+  if (typeof sym === "string" && US_TICKER.test(sym)) openPage(sym, { opener: null });
+});
+statusBarFor(store.get("theme", "system"));
 
-/* Updates: a new service worker waits until you tap Reload, so the app never swaps under you. */
-if ("serviceWorker" in navigator && location.protocol !== "file:") {
+/* Updates: a new service worker waits until you tap Reload, so the app never swaps under you.
+   The iOS app ships its files inside the app and updates through the App Store, so it has none. */
+if ("serviceWorker" in navigator && location.protocol !== "file:" && !isNative()) {
   const sw = navigator.serviceWorker;
   // Reload only when you tapped Reload, not when the very first worker takes control.
   let asked = false, reloading = false;

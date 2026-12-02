@@ -15,6 +15,7 @@ const SHELL = [
   "./styles.css",
   "./js/theme.js",
   "./js/util.js",
+  "./js/native.js",
   "./js/time.js",
   "./js/state.js",
   "./js/quote.js",

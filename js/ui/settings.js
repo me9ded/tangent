@@ -5,6 +5,7 @@ import { liveClose } from "../live.js";
 import { connectKey } from "./key.js";
 import { render } from "./home.js";
 import { showToast } from "./toast.js";
+import { statusBarFor } from "../native.js";
 
 const THEME_BG = { light: "#fbf9f6", dark: "#101012" };
 /** "system", "light" or "dark". js/theme.js applies the saved choice before the page draws. */
@@ -12,6 +13,7 @@ export function applyTheme(t) {
   const root = document.documentElement;
   if (t === "light" || t === "dark") root.setAttribute("data-theme", t);
   else root.removeAttribute("data-theme");
+  statusBarFor(t);
   // The browser bar follows the chosen theme too.
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
     m.setAttribute("content", THEME_BG[t] || ((m.getAttribute("media") || "").includes("dark") ? THEME_BG.dark : THEME_BG.light));
