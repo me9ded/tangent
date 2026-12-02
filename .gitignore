@@ -3,3 +3,5 @@ tests/test-results/
 tests/playwright-report/
 .DS_Store
 _site/
+mobile/node_modules/
+mobile/www/

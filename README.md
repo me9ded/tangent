@@ -52,10 +52,29 @@ Plain HTML, CSS and JavaScript modules. There's no build step.
 - `fonts/` holds [Inter](https://github.com/rsms/inter), under the SIL Open Font License (`fonts/OFL.txt`).
 - `index.html` has a Content Security Policy: the page can only load its own files, show Finnhub's logos and talk to Finnhub. The tests fail on any violation.
 - `tests/` holds the unit and end-to-end tests. They're not part of the app.
+- `mobile/` is the iOS app: the same files inside a native shell (see below). `js/native.js` is the page's only link to it, and on the web it does nothing.
 
 ## Deploys
 
 Every push to `main` runs the tests and, if they pass, deploys to GitHub Pages. CI builds the site with `tests/build-site.js`, which copies only the app's files and stamps the service worker's `VERSION` with the commit. The tests run against that exact build, and the same build is what gets deployed. Phones with Tangent open get a **Reload** prompt. A deployed version opens straight from the service worker's cache, so it starts instantly even on a bad connection. In the repo, `VERSION` stays `tangent-dev`, which fetches fresh files first so local editing works; don't change it by hand.
+
+## iOS app
+
+`mobile/` wraps the web app in [Capacitor](https://capacitorjs.com), so the same code runs as a real iPhone app. Inside the app, alerts show as iOS notifications (tapping one opens the stock), buzzes use the Taptic Engine, the status bar follows a Light or Dark choice from Settings, and there's no service worker or "Add to Home Screen". Nothing else differs, so the website's tests cover the app too, and `tests/native.spec.js` stands in for Capacitor to test the app-only parts.
+
+You need Xcode (from the App Store). Then:
+
+```sh
+sudo xcode-select -s /Applications/Xcode.app   # once, so the command line uses Xcode
+cd mobile
+npm ci
+npm run build    # copies the app's files into the iOS project (tests/build-site.js), version stamp included
+npm run open     # opens Xcode; pick a Simulator or your iPhone and press Run
+```
+
+Run `npm run build` again after changing the web app. To run it on your own iPhone, choose your Apple ID under **Signing & Capabilities** in Xcode. With a free Apple ID, the app stops opening after 7 days until you run it from Xcode again. The App Store and TestFlight need a paid Apple Developer account.
+
+`npm run icon` redraws the app icon and launch screen (`mobile/assets/`) from the mark in `icons/favicon.svg`. It uses the Playwright from `tests/`, so run `npm ci` there first.
 
 ## Running tests
 

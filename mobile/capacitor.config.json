@@ -1,0 +1,16 @@
+{
+  "appId": "io.github.me9ded.tangent",
+  "appName": "Tangent",
+  "webDir": "www",
+  "backgroundColor": "#fbf9f6",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#fbf9f6",
+    "limitsNavigationsToAppBoundDomains": false
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "presentationOptions": ["banner", "list", "sound"]
+    }
+  }
+}
