@@ -66,13 +66,17 @@ CI also builds the iOS app for the Simulator on a Mac, so a change that breaks t
 
 `mobile/` wraps the web app in [Capacitor](https://capacitorjs.com), so the same code runs as a real iPhone app. Inside the app, alerts show as iOS notifications (tapping one opens the stock), buzzes use the Taptic Engine, the status bar follows a Light or Dark choice from Settings, and there's no service worker or "Add to Home Screen". Nothing else differs, so the website's tests cover the app too, and `tests/native.spec.js` stands in for Capacitor to test the app-only parts.
 
+**Alerts while Tangent is closed** (iOS app only): iOS wakes a small background check now and then, using Capacitor's [Background Runner](https://capacitorjs.com/docs/apis/background-runner). It asks Finnhub for the prices of the stocks that have alerts, and shows a notification for each alert that goes off. When you open Tangent again, those alerts show as gone off and are listed under **Went off**, so none of them fires twice. iOS decides when the check runs: 15 minutes apart at best, often longer, more often the more you use Tangent. It doesn't run after you swipe Tangent away in the app switcher, and never in the Simulator. Only weekdays from 4 AM to 8 PM New York time count. When Tangent goes to the background, it hands the check your key and your alerts, which stay on the phone. The check is `mobile/runner/` (its rules are `js/alerts.js`, the same as on screen). `npm run build` bundles it into the app as `alerts-runner.js`, and `npm run check-runner` tests that bundle the way the Background Runner runs it.
+
 You need Xcode (from the App Store). Then:
 
 ```sh
 sudo xcode-select -s /Applications/Xcode.app   # once, so the command line uses Xcode
+sudo xcodebuild -license accept                # once per Xcode version (or open Xcode and accept there)
 cd mobile
 npm ci
-npm run build    # copies the app's files into the iOS project (tests/build-site.js), version stamp included
+npm run build    # copies the app's files into the iOS project (tests/build-site.js), version stamp included,
+                 # and bundles the background alert check
 npm run open     # opens Xcode; pick a Simulator or your iPhone and press Run
 ```
 

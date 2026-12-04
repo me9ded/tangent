@@ -22,7 +22,7 @@ import { initInstall } from "./ui/install.js";
 import { initPosition } from "./ui/position.js";
 import { loadAlerts, initAlerts } from "./ui/alerts.js";
 import { initPtr } from "./ui/ptr.js";
-import { isNative, plugin, statusBarFor } from "./native.js";
+import { isNative, plugin, statusBarFor, notifId } from "./native.js";
 
 loadState();
 loadHist();
@@ -108,6 +108,12 @@ const localNotifs = plugin("LocalNotifications");
 if (localNotifs) localNotifs.addListener("localNotificationActionPerformed", (e) => {
   const sym = e && e.notification && e.notification.extra ? e.notification.extra.sym : null;
   if (typeof sym === "string" && US_TICKER.test(sym)) openPage(sym, { opener: null });
+});
+// The background check's notifications (mobile/runner/) carry only their id, which is per stock (notifId).
+const bgRunner = plugin("CapacitorBackgroundRunner");
+if (bgRunner) bgRunner.addListener("backgroundRunnerNotificationReceived", (e) => {
+  const w = S.watch.find((x) => notifId(x.sym) === (e && e.notificationId));
+  if (w) openPage(w.sym, { opener: null });
 });
 statusBarFor(store.get("theme", "system"));
 

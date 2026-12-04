@@ -11,6 +11,14 @@
   "plugins": {
     "LocalNotifications": {
       "presentationOptions": ["banner", "list", "sound"]
+    },
+    "BackgroundRunner": {
+      "label": "io.github.me9ded.tangent.alerts",
+      "src": "alerts-runner.js",
+      "event": "check",
+      "repeat": true,
+      "interval": 15,
+      "autoStart": true
     }
   }
 }

@@ -3,8 +3,8 @@
    badge until you look at the Alerts tab. Alerts check prices while Tangent is open, so the Alerts
    tab can also keep the screen on. */
 import { $, el, store, asArr, usd, parseAmount, decimalSep } from "../util.js";
-import { S, MAX_WATCH, quotes, watchOf, nameOf, saveWatch } from "../state.js";
-import { MAX_ALERTS, MAX_MOVE, newAlert, checkAlert, rearm, describeAlert, firedText, holds } from "../alerts.js";
+import { S, MAX_WATCH, quotes, watchOf, nameOf, saveWatch, getKey } from "../state.js";
+import { MAX_ALERTS, MAX_MOVE, newAlert, checkAll, adopt, rearm, describeAlert, holds } from "../alerts.js";
 import { MAX_COST } from "../portfolio.js";
 import { nyClock } from "../time.js";
 import { priceTime, sessionDay } from "../quote.js";
@@ -23,6 +23,8 @@ const X_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stro
 let log = [];
 /** Alerts that went off since the Alerts tab was last looked at, and the count on the app icon. */
 let unseen = 0, badgeShown = null;
+/** In the iOS app: asking the background check what it did (see "while Tangent is closed" below). */
+let fromBackground = null;
 
 export const alertCount = () => S.watch.reduce((n, w) => n + (w.alerts ? w.alerts.length : 0), 0);
 const findAlert = (sym, id) => { const w = watchOf(sym); return w && w.alerts ? w.alerts.find((a) => a.id === id) || null : null; };
@@ -34,26 +36,25 @@ export function loadAlerts() {
 
 /* ---------- checking, on every quote refresh and live trade ---------- */
 export function checkAlerts() {
-  const now = Date.now(), today = nyClock().day, fired = [];
-  let changed = false;
-  for (const w of S.watch) {
-    for (const a of w.alerts || []) {
-      const q = quotes.get(w.sym);
-      const r = checkAlert(a, q, now, today);
-      if (r) changed = true;
-      if (r === "fired") fired.push({ sym: w.sym, text: firedText(w.sym, a, q) });
-    }
-  }
-  if (!changed) return;
+  // Until the iOS app has heard what the background check did, an alert could go off twice.
+  if (fromBackground) return;
+  const now = Date.now();
+  const changes = checkAll(S.watch, (sym) => quotes.get(sym), now, nyClock().day);
+  if (!changes.length) return;
   saveWatch();
+  const fired = changes.filter((c) => c.fired).map((c) => ({ sym: c.sym, text: c.fired }));
   if (fired.length) wentOff(fired, now);
   paintAlerts();
 }
-function wentOff(fired, now) {
-  log = [...fired.map((f) => ({ sym: f.sym, text: f.text, at: now })).reverse(), ...log].slice(0, LOG_MAX);
+/** Adds what went off to the log, and to the Alerts tab's dot unless you're looking at it. */
+function logged(entries) {
+  log = [...entries.slice().reverse(), ...log].slice(0, LOG_MAX);
   store.set("alertLog", log);
-  if (currentTab() !== "alerts") { unseen += fired.length; store.set("alertsUnseen", unseen); }
+  if (currentTab() !== "alerts") { unseen += entries.length; store.set("alertsUnseen", unseen); }
   paintBadge();
+}
+function wentOff(fired, now) {
+  logged(fired.map((f) => ({ sym: f.sym, text: f.text, at: now })));
   const one = fired.length === 1 ? fired[0] : null;
   showToast(one ? one.text : fired.length + " alerts went off", 8000, { label: "View", run: () => (one ? openPage(one.sym) : showTab("alerts")) });
   buzz("alert");
@@ -90,6 +91,51 @@ function paintBadge() {
     if (unseen && navigator.setAppBadge) navigator.setAppBadge(unseen).catch(() => {});
     else if (!unseen && navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {});
   } catch (e) {}
+}
+
+/* ---------- while Tangent is closed: the iOS app's background check ---------- */
+/* iOS runs mobile/runner/alerts.js now and then while the app is in the background (Capacitor's
+   Background Runner; see capacitor.config.json). It can't see this page or its storage, so on the way
+   out Tangent hands it the key and the alerts, and on the way back takes what it did: alerts that
+   armed or went off, with the notifications it showed. On the web none of this runs. */
+const RUNNER = "io.github.me9ded.tangent.alerts";
+const runner = () => plugin("CapacitorBackgroundRunner");
+function toRunner(event, details) {
+  // A runner that doesn't answer mustn't hold up the alerts on screen.
+  const late = new Promise((res) => setTimeout(() => res(null), 3000));
+  try { return Promise.race([Promise.resolve(runner().dispatchEvent({ label: RUNNER, event, details })), late]).catch(() => null); }
+  catch (e) { return Promise.resolve(null); }
+}
+function handToBackground() {
+  if (!runner()) return;
+  const send = () => toRunner("save", { state: JSON.stringify({
+    key: S.keyBroken ? "" : getKey(),
+    watch: S.watch.filter((w) => w.alerts && w.alerts.length).map((w) => ({ sym: w.sym, alerts: w.alerts }))
+  }) });
+  // If it's still telling what it did, wait, so it never gets back an alert that already went off.
+  if (fromBackground) fromBackground.then(send);
+  else send();
+}
+function takeFromBackground() {
+  if (!runner() || fromBackground) return;
+  fromBackground = toRunner("take", {}).then((r) => {
+    let changes = [];
+    try { changes = asArr(JSON.parse(r && typeof r.changes === "string" ? r.changes : "[]")); } catch (e) {}
+    let adopted = 0;
+    const fired = [];
+    for (const c of changes) {
+      if (!c || typeof c.sym !== "string") continue;
+      if (adopt(S.watch, c.sym, c.alert)) adopted++;
+      if (typeof c.fired === "string" && Number.isFinite(c.at)) fired.push({ sym: c.sym, text: c.fired, at: c.at });
+    }
+    if (adopted) saveWatch();
+    // They showed as notifications already; here they go in the log and the Alerts tab's dot.
+    if (fired.length) logged(fired);
+    if (adopted || fired.length) paintAlerts();
+  }).catch(() => {}).finally(() => {
+    fromBackground = null;
+    checkAlerts();
+  });
 }
 
 /* ---------- alert rows: on the Alerts tab and on a stock's page ---------- */
@@ -372,8 +418,15 @@ export function initAlerts() {
   if (!("wakeLock" in navigator)) $("awake-row").hidden = true;
   awake.checked = awakeWanted();
   awake.addEventListener("change", () => { store.set("awake", awake.checked); if (awake.checked) holdAwake(); else letSleep(); });
-  // The browser lets go of the screen when Tangent is hidden; take it back on return.
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) holdAwake(); });
+  // The browser lets go of the screen when Tangent is hidden; take it back on return. In the iOS app,
+  // the background check looks after the alerts while Tangent is away.
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { handToBackground(); return; }
+    holdAwake();
+    takeFromBackground();
+  });
+  window.addEventListener("pagehide", handToBackground);
+  takeFromBackground();
   holdAwake();
   $("notif-on").addEventListener("click", async () => {
     if (isNative()) { paintNativeNotif(await nativePermission(true)); return; }

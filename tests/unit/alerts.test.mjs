@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { newAlert, checkAlert, rearm, cleanAlert, describeAlert, firedText, holds } from "../../js/alerts.js";
+import { newAlert, checkAlert, rearm, cleanAlert, describeAlert, firedText, holds, checkAll, waiting, adopt } from "../../js/alerts.js";
 
 const ny = (day, h, m) => { const [y, mo, d] = day.split("-").map(Number); return Date.UTC(y, mo - 1, d, h + 5, m); }; // EST dates in Nov
 const TUE = "2026-11-24", WED = "2026-11-25";
@@ -89,4 +89,48 @@ test("alerts read plainly", () => {
   assert.equal(firedText("AAPL", { kind: "move", value: 5 }, q(189, -5.214)), "AAPL is down 5.21% today");
   assert.equal(firedText("AAPL", { kind: "move", value: 5 }, q(212, 6)), "AAPL is up 6.00% today");
   assert.equal(holds({ kind: "move", value: 5 }, { c: 1, dp: NaN }), false);
+});
+
+test("checking a whole list says what changed, in list order", () => {
+  const list = [
+    { sym: "AAPL", alerts: [newAlert("a1", "above", 210, q(200), WED).alert, newAlert("a2", "below", 190, q(200), WED).alert] },
+    { sym: "MSFT", alerts: [newAlert("m1", "move", 2, q(400), WED).alert] },
+    { sym: "NVDA" },
+    { sym: "TSLA", alerts: [newAlert("t1", "above", 260, q(270), WED).alert] }
+  ];
+  const quotes = { AAPL: q(211), MSFT: q(390, -2.5), TSLA: q(255) };
+  const out = checkAll(list, (s) => quotes[s], 7, WED);
+  assert.deepEqual(out.map((c) => [c.sym, c.alert.id, c.fired]), [
+    ["AAPL", "a1", "AAPL rose above $210.00"],
+    ["MSFT", "m1", "MSFT is down 2.50% today"],
+    // TSLA's alert was set above the price; it only arms.
+    ["TSLA", "t1", null]
+  ]);
+  assert.equal(out[0].alert, list[0].alerts[0]);
+  assert.equal(list[0].alerts[0].firedAt, 7);
+  assert.deepEqual(checkAll(list, (s) => quotes[s], 8, WED), []);
+});
+
+test("which alerts can still go off today", () => {
+  assert.equal(waiting({ kind: "above", on: true }, WED), true);
+  assert.equal(waiting({ kind: "below", on: false }, WED), false);
+  assert.equal(waiting({ kind: "move" }, WED), true);
+  assert.equal(waiting({ kind: "move", firedDay: TUE }, WED), true);
+  assert.equal(waiting({ kind: "move", firedDay: WED }, WED), false);
+});
+
+test("what the background check did is copied onto the same alert only", () => {
+  const mk = () => [{ sym: "AAPL", alerts: [{ id: "a1", kind: "above", value: 210, on: true, armed: true }, { id: "m1", kind: "move", value: 5 }] }];
+  let list = mk();
+  assert.equal(adopt(list, "AAPL", { id: "a1", kind: "above", value: 210, on: false, armed: false, firedAt: 9 }), list[0].alerts[0]);
+  assert.deepEqual(list[0].alerts[0], { id: "a1", kind: "above", value: 210, on: false, armed: false, firedAt: 9 });
+  assert.equal(adopt(list, "AAPL", { id: "m1", kind: "move", value: 5, firedDay: WED, firedAt: 10 }), list[0].alerts[1]);
+  assert.deepEqual(list[0].alerts[1], { id: "m1", kind: "move", value: 5, firedDay: WED, firedAt: 10 });
+  // Another stock, another id, a changed alert or junk: nothing changes.
+  list = mk();
+  for (const [sym, seen] of [["MSFT", { id: "a1", kind: "above", value: 210, on: false }], ["AAPL", { id: "zz", kind: "above", value: 210, on: false }],
+    ["AAPL", { id: "a1", kind: "above", value: 215, on: false }], ["AAPL", { id: "a1", kind: "below", value: 210, on: false }], ["AAPL", null], ["AAPL", "a1"]]) {
+    assert.equal(adopt(list, sym, seen), null);
+  }
+  assert.deepEqual(list, mk());
 });
