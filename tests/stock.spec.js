@@ -15,8 +15,8 @@ test("price page shows today's numbers and the 52-week range", async ({ page }) 
   const grid = page.locator("#pg-grid");
   await expect(grid).toContainText("Open$409.00");
   await expect(grid).toContainText("Previous close$408.00");
-  await expect(grid).toContainText("52-week high$520.00");
-  await expect(grid).toContainText("52-week low$240.00");
+  await expect(grid.locator('[data-k="yh"] b')).toHaveText("$520.00");
+  await expect(grid.locator('[data-k="yl"] b')).toHaveText("$240.00");
   await expect(page.locator('#pg-body .rng[data-kind="year"]')).not.toHaveClass(/empty/);
   await expect(page.locator('#pg-body .rng[data-kind="day"]')).toHaveAttribute("aria-label", "From $395.00 to $410.00, now $400.00, open $409.00, previous close $408.00");
 
@@ -24,6 +24,45 @@ test("price page shows today's numbers and the 52-week range", async ({ page }) 
   await page.goBack();
   await expect(page.locator("#page")).toBeHidden();
   await expect(page).not.toHaveURL(/#/);
+});
+
+test("key stats and the company, where Finnhub has them", async ({ page }) => {
+  await openApp(page);
+  await page.locator("#wl .wl-row", { hasText: "MSFT" }).click();
+  const cell = (k) => page.locator(`#pg-grid [data-k="${k}"]`);
+  await expect(cell("cap").locator("b")).toHaveText("$2.97T");
+  await expect(cell("pe").locator("b")).toHaveText("34.12");
+  await expect(cell("pe").locator("small")).toHaveText("Trailing 12 months");
+  await expect(cell("eps").locator("b")).toHaveText("$11.72");
+  await expect(cell("div").locator("b")).toHaveText("0.83%");
+  await expect(cell("beta").locator("b")).toHaveText("0.90");
+  await expect(cell("vol").locator("b")).toHaveText("21.4M");
+  await expect(cell("ret").locator("b")).toHaveText("+12.50%");
+  await expect(cell("shares").locator("b")).toHaveText("7.43B");
+  await expect(cell("yh")).toContainText("Jul 3, 2026");
+  await expect(cell("yl")).toContainText("Mar 11, 2026");
+  const about = page.locator("#pg-about");
+  await expect(about).toBeVisible();
+  await expect(about).toContainText("IndustryTechnology");
+  await expect(about).toContainText("ExchangeNasdaq");
+  await expect(about).toContainText("Listed sinceMar 13, 1986");
+  const site = about.getByRole("link", { name: "microsoft.com" });
+  await expect(site).toHaveAttribute("href", "https://www.microsoft.com/en-us/");
+  await expect(site).toHaveAttribute("rel", "noopener noreferrer");
+});
+
+test("stats Finnhub doesn't have are left out", async ({ page }) => {
+  await openApp(page);
+  await page.locator("#wl .wl-row", { hasText: "NVDA" }).click();
+  const cell = (k) => page.locator(`#pg-grid [data-k="${k}"]`);
+  await expect(cell("ret").locator("b")).toHaveText("−3.25%");
+  // Losing money: EPS shows the loss, and there's no P/E.
+  await expect(cell("eps").locator("b")).toHaveText("−$0.51");
+  await expect(cell("pe")).toBeHidden();
+  await expect(cell("cap")).toBeHidden();
+  await expect(cell("div")).toBeHidden();
+  await expect(cell("o")).toBeVisible();
+  await expect(page.locator("#pg-about")).toBeHidden();
 });
 
 test("Escape closes the price page", async ({ page }) => {

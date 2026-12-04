@@ -17,9 +17,21 @@ const QUOTES = {
   MSFT: { c: 400, d: -8, dp: -1.9608, h: 410, l: 395, o: 409, pc: 408 },
   NVDA: { c: 120, d: 6, dp: 5.2632, h: 121, l: 113, o: 114, pc: 114 },
   TSLA: { c: 250, d: -1, dp: -0.3984, h: 255, l: 248, o: 252, pc: 251 },
-  "BRK.B": { c: 480, d: 1.2, dp: 0.2506, h: 482, l: 477, o: 478, pc: 478.8 }
+  "BRK.B": { c: 480, d: 1.2, dp: 0.2506, h: 482, l: 477, o: 478, pc: 478.8 },
+  // The market, for comparison: S&P 500 and Nasdaq-100 funds.
+  SPY: { c: 600, d: 2.51, dp: 0.4201, h: 601, l: 596, o: 597, pc: 597.49 },
+  QQQ: { c: 520, d: -1.2, dp: -0.2302, h: 524, l: 518, o: 522, pc: 521.2 }
 };
 const NAMES = { AAPL: "Apple", MSFT: "Microsoft", NVDA: "Nvidia", TSLA: "Tesla" };
+/* Basic financials and company profiles (Finnhub gives market cap, volume and shares in millions).
+   TSLA has none of the optional fields, like an ETF or a new listing. */
+const METRICS = {
+  MSFT: { marketCapitalization: 2973000, peTTM: 34.123, epsTTM: 11.72, dividendYieldIndicatedAnnual: 0.8312, beta: 0.904, "10DayAverageTradingVolume": 21.43, "52WeekPriceReturnDaily": 12.5, "52WeekHighDate": "2026-07-03", "52WeekLowDate": "2026-03-11" },
+  NVDA: { peTTM: -4.2, epsTTM: -0.51, "52WeekPriceReturnDaily": -3.25 }
+};
+const PROFILES = {
+  MSFT: { finnhubIndustry: "Technology", exchange: "NASDAQ NMS - GLOBAL MARKET", ipo: "1986-03-13", weburl: "https://www.microsoft.com/en-us/", shareOutstanding: 7433.04 }
+};
 const SEED_WATCH = ["AAPL", "MSFT", "NVDA", "TSLA"].map((sym) => ({ sym, name: NAMES[sym] }));
 
 const SEARCH = {
@@ -46,6 +58,8 @@ function makeFinnhub() {
     // Quote time: a minute before the page's clock, so quotes are from today's session. Tests about
     // older prices (or that want an empty chart) set TUE_CLOSE.
     quoteT: nyWed(10, 59) / 1000,
+    // Per-symbol quote times, for stocks whose numbers are from another day than the rest.
+    quoteTFor: {},
     calls: []
   };
 }
@@ -63,14 +77,14 @@ async function routeFinnhub(context, fh) {
     switch (path) {
       case "/quote": {
         const q = fh.quotes[sym] || { c: 50, d: 0.5, dp: 1.0101, h: 51, l: 49, o: 49.5, pc: 49.5 };
-        return json({ ...q, t: fh.quoteT });
+        return json({ ...q, t: fh.quoteTFor[sym] || fh.quoteT });
       }
       case "/stock/market-status":
         return json({ exchange: "US", holiday: null, isOpen: fh.open, session: fh.open ? "regular" : null, timezone: "America/New_York", t: NOW_S() });
       case "/stock/metric":
-        return json({ metric: { "52WeekHigh": (fh.quotes[sym] || { c: 50 }).c * 1.3, "52WeekLow": (fh.quotes[sym] || { c: 50 }).c * 0.6 }, symbol: sym });
+        return json({ metric: { "52WeekHigh": (fh.quotes[sym] || { c: 50 }).c * 1.3, "52WeekLow": (fh.quotes[sym] || { c: 50 }).c * 0.6, ...(METRICS[sym] || {}) }, symbol: sym });
       case "/stock/profile2":
-        return json({ name: sym, ticker: sym, logo: "" });
+        return json({ name: sym, ticker: sym, logo: "", ...(PROFILES[sym] || {}) });
       case "/search": {
         const result = SEARCH[(url.searchParams.get("q") || "").toLowerCase()] || [];
         return json({ count: result.length, result });

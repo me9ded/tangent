@@ -7,17 +7,18 @@
 const VERSION = "tangent-dev";
 const DEV = VERSION === "tangent-dev";
 const LOGOS = "tangent-logos";
-// Chart history from Twelve Data (kept across versions, like logos).
-const HISTORY = "tangent-history";
 const SHELL = [
   "./",
   "./index.html",
   "./styles.css",
   "./js/theme.js",
   "./js/util.js",
+  "./js/native.js",
   "./js/time.js",
   "./js/state.js",
   "./js/quote.js",
+  "./js/portfolio.js",
+  "./js/alerts.js",
   "./js/finnhub.js",
   "./js/market.js",
   "./js/history.js",
@@ -36,6 +37,8 @@ const SHELL = [
   "./js/ui/list.js",
   "./js/ui/ptr.js",
   "./js/ui/stock.js",
+  "./js/ui/position.js",
+  "./js/ui/alerts.js",
   "./js/ui/watch.js",
   "./js/ui/searchtab.js",
   "./js/ui/settings.js",
@@ -65,7 +68,8 @@ self.addEventListener("message", (e) => {
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== LOGOS && k !== HISTORY).map((k) => caches.delete(k))))
+      // Everything else goes, including caches earlier versions kept (such as "tangent-history").
+      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== LOGOS).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -111,6 +115,23 @@ async function trim(cache, max) {
   const keys = await cache.keys();
   for (let i = 0; i < keys.length - max; i++) await cache.delete(keys[i]);
 }
+
+/* Tapping an alert's notification: bring Tangent forward on that stock, or open it there. */
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const sym = e.notification.data && e.notification.data.sym;
+  const ok = typeof sym === "string" && /^[A-Z0-9.\-]{1,12}$/.test(sym);
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const win = wins.find((w) => new URL(w.url).pathname.startsWith(new URL(self.registration.scope).pathname));
+    if (win) {
+      await win.focus();
+      if (ok) win.postMessage({ type: "open", sym });
+      return;
+    }
+    await self.clients.openWindow(new URL(ok ? "./#" + sym : "./", self.registration.scope).href);
+  })());
+});
 
 self.addEventListener("fetch", (e) => {
   const req = e.request;

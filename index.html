@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<!-- Only Tangent's own files run here. Network access is limited to Finnhub (prices) and Twelve Data (chart history). -->
+<!-- Only Tangent's own files run here. Network access is limited to Finnhub: prices, live trades and logos. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https://static.finnhub.io https://static2.finnhub.io; connect-src 'self' https://finnhub.io wss://ws.finnhub.io; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Tangent</title>
 <meta name="description" content="Live prices for the stocks you follow.">
@@ -67,7 +67,17 @@
         <h2 class="hero-lab" id="hero-lab">Your list today</h2>
         <p class="hero-val" id="hero-val"></p>
         <p class="hero-sub" id="hero-sub"></p>
+        <p class="hero-sub" id="hero-total" hidden></p>
+        <div class="hero-chart" id="hero-chart" hidden></div>
+        <p class="vs" id="vs" hidden></p>
         <div class="mv" id="mv"></div>
+      </section>
+
+      <section id="holdings" aria-labelledby="hold-h" hidden>
+        <div class="wl-head">
+          <h2 id="hold-h">Holdings <small id="hold-count"></small></h2>
+        </div>
+        <ul class="wl" id="hold"></ul>
       </section>
 
       <div class="wl-head">
@@ -83,7 +93,7 @@
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
         Add a stock
       </button>
-      <p class="foot">Tap a change to switch between percent and dollars. Swipe a stock left to remove it. Prices can lag a little, and none of this is investment advice.</p>
+      <p class="foot">Tap a change to switch between percent and dollars. Swipe a stock left to remove it. Open a stock to add the shares you own. The S&amp;P 500 and Nasdaq-100 are measured by the SPY and QQQ funds that track them. Prices can lag a little, and none of this is investment advice.</p>
     </section>
 
     <!-- Search -->
@@ -103,6 +113,29 @@
           <button type="button" class="link" id="recent-clear">Clear</button>
         </div>
         <ul class="res" id="recent-list"></ul>
+      </section>
+    </section>
+
+    <!-- Alerts -->
+    <section class="view" id="v-alerts" aria-labelledby="alerts-h" hidden>
+      <header class="bar">
+        <h1 id="alerts-h" tabindex="-1">Alerts</h1>
+      </header>
+      <p class="muted pad">Alerts check prices while Tangent is open.</p>
+      <p class="muted pad" id="alerts-none">You have no alerts. Open a stock and tap Add alert to get told when it crosses a price or moves a lot in a day.</p>
+      <div id="alert-groups"></div>
+      <section class="al-log-sec" id="alert-log-sec" aria-labelledby="alert-log-h" hidden>
+        <div class="sub-head">
+          <h2 id="alert-log-h">Went off</h2>
+          <button type="button" class="link" id="alert-log-clear">Clear</button>
+        </div>
+        <ul class="al-log" id="alert-log"></ul>
+      </section>
+      <section class="group" aria-labelledby="alert-opts-h">
+        <h2 id="alert-opts-h">While Tangent is open</h2>
+        <label class="check" id="awake-row"><input type="checkbox" id="awake"><span>Keep the screen on<small>So alerts keep checking during the day. Uses more battery.</small></span></label>
+        <p class="muted" id="notif-state"></p>
+        <div class="btns"><button type="button" class="pill-btn" id="notif-on" hidden>Turn on notifications</button></div>
       </section>
     </section>
 
@@ -145,7 +178,7 @@
 
       <section class="group" aria-labelledby="about-h">
         <h2 id="about-h">About</h2>
-        <p class="muted">Prices come from Finnhub, live while the US market is open. Charts are recorded on this phone while Tangent is open. Your key and your list never leave this phone, except that the key is sent to Finnhub.</p>
+        <p class="muted">Prices come from Finnhub, live while the US market is open. Charts are recorded on this phone while Tangent is open. Your key, your list and your holdings never leave this phone, except that the key is sent to Finnhub.</p>
         <p class="muted">Prices can lag a little. Tangent is not investment advice.</p>
         <p class="fine" id="version"></p>
       </section>
@@ -160,6 +193,11 @@
     <button type="button" data-tab="search">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.3"></circle><path d="m15.8 15.8 4.2 4.2"></path></svg>
       <span>Search</span>
+    </button>
+    <button type="button" data-tab="alerts">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 2h-14z"></path><path d="M10 20.5a2.2 2.2 0 0 0 4 0"></path></svg>
+      <i class="tab-dot" hidden></i>
+      <span>Alerts</span>
     </button>
     <button type="button" data-tab="settings">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 7.5h8.5M17.5 7.5H20M4 16.5h2.5M11.5 16.5H20"></path><circle cx="15" cy="7.5" r="2.3"></circle><circle cx="9" cy="16.5" r="2.3"></circle></svg>
@@ -190,6 +228,53 @@
       </button>
     </div>
     <div class="install-body" id="install-body"></div>
+  </section>
+</div>
+
+<!-- Your shares in a stock -->
+<div class="scrim" id="pos-sheet" hidden>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="pos-title">
+    <div class="sheet-head">
+      <h2 id="pos-title" tabindex="-1">Your shares</h2>
+      <button class="x" type="button" data-close aria-label="Close">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+      </button>
+    </div>
+    <form class="pos-form" id="pos-form" autocomplete="off" novalidate>
+      <label for="pos-shares">Shares you own</label>
+      <input id="pos-shares" type="text" inputmode="decimal" enterkeyhint="next" autocomplete="off" spellcheck="false" placeholder="10" aria-describedby="pos-err pos-hint">
+      <label for="pos-cost">Average cost per share <small>Optional, in US dollars. Gives you your total return.</small></label>
+      <input id="pos-cost" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" spellcheck="false" placeholder="$0.00" aria-describedby="pos-err">
+      <p class="warn" id="pos-err" role="alert" hidden></p>
+      <p class="fine" id="pos-hint"></p>
+      <button class="bigbtn" type="submit">Save</button>
+      <button class="pill-btn danger" type="button" id="pos-remove" hidden>Remove from holdings</button>
+    </form>
+  </section>
+</div>
+
+<!-- Setting an alert -->
+<div class="scrim" id="alert-sheet" hidden>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="alert-title">
+    <div class="sheet-head">
+      <h2 id="alert-title" tabindex="-1">Alert</h2>
+      <button class="x" type="button" data-close aria-label="Close">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+      </button>
+    </div>
+    <form class="pos-form" id="alert-form" autocomplete="off" novalidate>
+      <fieldset class="seg radios" id="alert-kind">
+        <legend class="sr">Go off when the price</legend>
+        <label><input type="radio" name="alert-kind" value="above" checked><span>Rises above</span></label>
+        <label><input type="radio" name="alert-kind" value="below"><span>Falls below</span></label>
+        <label><input type="radio" name="alert-kind" value="move"><span>Moves</span></label>
+      </fieldset>
+      <label for="alert-value" id="alert-value-lab">Price (US dollars)</label>
+      <input id="alert-value" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" spellcheck="false" aria-describedby="alert-err alert-hint">
+      <p class="warn" id="alert-err" role="alert" hidden></p>
+      <p class="fine" id="alert-hint"></p>
+      <button class="bigbtn" type="submit">Set alert</button>
+    </form>
   </section>
 </div>
 

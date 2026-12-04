@@ -1,0 +1,21 @@
+{
+  "name": "tangent-ios",
+  "private": true,
+  "description": "The iOS app: Tangent's web app (the repo root) inside a native shell, with Capacitor. The web app itself has no build step and no dependencies.",
+  "scripts": {
+    "build": "node scripts/build-web.js && cap sync ios",
+    "open": "cap open ios",
+    "icon": "node scripts/make-icon.js && capacitor-assets generate --ios --iconBackgroundColor '#171723' --iconBackgroundColorDark '#171723' --splashBackgroundColor '#fbf9f6' --splashBackgroundColorDark '#101012'"
+  },
+  "dependencies": {
+    "@capacitor/core": "8.6.2",
+    "@capacitor/haptics": "8.0.2",
+    "@capacitor/ios": "8.6.2",
+    "@capacitor/local-notifications": "8.3.1",
+    "@capacitor/status-bar": "8.0.4"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "4.0.0",
+    "@capacitor/cli": "8.6.2"
+  }
+}

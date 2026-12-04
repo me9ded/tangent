@@ -6,9 +6,14 @@ import { fh } from "./finnhub.js";
 import { recordQuote, saveHist } from "./history.js";
 import { mergeQuote, latestDay } from "./quote.js";
 
+/* The market to compare against: funds that track the S&P 500 and the Nasdaq-100. Their quotes are
+   refreshed (and streamed) with the watchlist, without being on it. */
+export const BENCHMARKS = [["SPY", "S&P 500"], ["QQQ", "Nasdaq-100"]];
+export const isBenchmark = (sym) => BENCHMARKS.some(([s]) => s === sym);
+
 let quoteJob = null;
 export function saveQuotes() {
-  store.set("lastQuotes", Object.fromEntries([...quotes].filter(([s]) => watchOf(s))));
+  store.set("lastQuotes", Object.fromEntries([...quotes].filter(([s]) => watchOf(s) || isBenchmark(s))));
   store.set("lastQuotesAt", S.quotesAt);
   saveHist();
 }
@@ -17,7 +22,9 @@ export function refreshQuotes(force) {
   if (!force && quotes.size && Date.now() - S.quotesAt < 55000) return Promise.resolve(quotes);
   if (quoteJob) return quoteJob;
   quoteJob = (async () => {
-    const res = await Promise.allSettled(S.watch.map((w) => fh("/quote", { symbol: w.sym }, { high: true }).then((q) => [w.sym, q])));
+    // At most 40 stocks + 2 benchmarks + the market status: under Finnhub's 50 a minute.
+    const syms = [...new Set([...S.watch.map((w) => w.sym), ...BENCHMARKS.map(([s]) => s)])];
+    const res = await Promise.allSettled(syms.map((s) => fh("/quote", { symbol: s }, { high: true }).then((q) => [s, q])));
     let ok = 0, bad = false, lastErr = null;
     for (const r of res) {
       if (r.status === "fulfilled") {

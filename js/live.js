@@ -1,15 +1,16 @@
 /* Live trades over Finnhub's WebSocket, while the US market is open and Tangent is on screen. */
-import { esc, usd, reduced } from "./util.js";
-import { S, quotes, getKey } from "./state.js";
-import { regular, saveQuotes, updateListDay } from "./market.js";
+import { esc, reduced } from "./util.js";
+import { S, quotes, getKey, isHeld } from "./state.js";
+import { regular, saveQuotes, updateListDay, BENCHMARKS } from "./market.js";
 import { record } from "./history.js";
 import { applyTrade } from "./quote.js";
 import { paintViz } from "./chart.js";
-import { paintChg, paintRange } from "./ui/bits.js";
+import { paintChg, paintRange, pxText } from "./ui/bits.js";
 import { paintStatus } from "./ui/status.js";
 import { renderHero } from "./ui/hero.js";
 import { renderList } from "./ui/list.js";
 import { paintPageNumbers } from "./ui/stock.js";
+import { checkAlerts } from "./ui/alerts.js";
 
 const FH_WS = "wss://ws.finnhub.io";
 export const live = { ws: null, open: false, subs: new Set(), retry: 0, timer: 0, lastTick: 0 };
@@ -60,7 +61,8 @@ function liveRetry() {
 }
 function liveSend(o) { try { if (live.ws && live.open) live.ws.send(JSON.stringify(o)); } catch (e) {} }
 function liveSubscribe() {
-  const want = new Set(S.watch.map((w) => w.sym));
+  // At most 40 stocks + 2 benchmarks + an open stock page: under Finnhub's 50 symbols.
+  const want = new Set([...S.watch.map((w) => w.sym), ...BENCHMARKS.map(([s]) => s)]);
   if (S.pageSym) want.add(S.pageSym);
   for (const s of want) if (!live.subs.has(s)) { liveSend({ type: "subscribe", symbol: s }); live.subs.add(s); }
   for (const s of [...live.subs]) if (!want.has(s)) { liveSend({ type: "unsubscribe", symbol: s }); live.subs.delete(s); }
@@ -79,8 +81,8 @@ function summary() {
   // The first trade of a session moves the list into it; every row's day label changes with it.
   if (updateListDay() !== day) document.querySelectorAll("button.chg[data-sym]").forEach(paintChg);
   renderHero();
-  // Keeps "Moves" order current; rows wait until nobody's touching the list.
-  if (S.sortMode === "moves") renderList();
+  // Keeps "Moves" order (and holdings by value) current; rows wait until nobody's touching the list.
+  if (S.sortMode === "moves" || S.watch.some(isHeld)) renderList();
 }
 function onTrades(list) {
   const before = new Map();
@@ -109,7 +111,7 @@ function paintTicks() {
     const q = quotes.get(s);
     if (!q) continue;
     document.querySelectorAll('.px[data-px="' + esc(s) + '"]').forEach((n) => {
-      n.textContent = usd(q.c);
+      n.textContent = pxText(n, q);
       if (dir && !reduced) {
         n.classList.remove("tick-up", "tick-down");
         void n.offsetWidth;
@@ -124,6 +126,7 @@ function paintTicks() {
   }
   ticks.clear();
   if (S.pageSym) paintPageNumbers();
+  checkAlerts();
   if (now - lastSummary >= 2000) summary();
   else if (!summaryT) summaryT = setTimeout(summary, 2000 - (now - lastSummary));
   if (now - lastSave > 10000) { lastSave = now; S.quotesAt = now; saveQuotes(); }

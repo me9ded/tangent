@@ -1,5 +1,7 @@
 /* App state shared between modules. Modules change fields on S (imported bindings can't be reassigned). */
-import { store, asObj } from "./util.js";
+import { store, asObj, asArr } from "./util.js";
+import { cleanPosition } from "./portfolio.js";
+import { cleanAlert } from "./alerts.js";
 
 export const MAX_WATCH = 40;
 export const DEFAULT_WATCH = [
@@ -10,6 +12,9 @@ export const DEFAULT_WATCH = [
 ].map(([sym, name]) => ({ sym, name }));
 
 export const S = {
+  /** The stocks Tangent follows, in your order: { sym, name }, plus { shares, cost } for the ones you
+      hold (cost: average paid per share, optional) and { alerts: [...] } (see alerts.js). Held stocks
+      show under Holdings, the rest under Watchlist; all of them are refreshed, streamed and recorded. */
   watch: [],
   sortMode: "moves",
   chgMode: "pct",
@@ -30,6 +35,8 @@ export const S = {
 export const quotes = new Map();
 /** 52-week high and low per symbol, from /stock/metric. */
 export const yearCache = new Map();
+/** Finnhub's basic financials per symbol (the "metric" object from /stock/metric). */
+export const stats = new Map();
 /** Company names for stocks that aren't on the watchlist (from search), so a stock page can show them. */
 export const names = new Map();
 
@@ -37,7 +44,13 @@ export function loadState() {
   const storedWatch = store.get("watch", null);
   S.watch = (Array.isArray(storedWatch) ? storedWatch : DEFAULT_WATCH)
     .filter((w) => w && typeof w.sym === "string" && typeof w.name === "string")
-    .map((w) => ({ sym: w.sym, name: w.name }))
+    .map((w) => {
+      const o = { sym: w.sym, name: w.name }, p = cleanPosition(w.shares, w.cost);
+      if (p) { o.shares = p.shares; if (p.cost) o.cost = p.cost; }
+      const alerts = asArr(w.alerts).map(cleanAlert).filter(Boolean);
+      if (alerts.length) o.alerts = alerts;
+      return o;
+    })
     .slice(0, MAX_WATCH);
   const sm = store.get("wlSort", "moves");
   S.sortMode = ["moves", "az", "mine"].includes(sm) ? sm : "moves";
@@ -47,5 +60,9 @@ export function loadState() {
 }
 export const saveWatch = () => store.set("watch", S.watch);
 export const watchOf = (sym) => S.watch.find((w) => w.sym === sym) || null;
+export const isHeld = (w) => !!(w && w.shares > 0);
+/** Your position in a stock (its watchlist entry), or null. */
+export const holdingOf = (sym) => { const w = watchOf(sym); return isHeld(w) ? w : null; };
+export const heldList = () => S.watch.filter(isHeld);
 export const nameOf = (sym) => (watchOf(sym) || {}).name || names.get(sym) || sym;
 export const getKey = () => { const k = store.get("fhkey", ""); return typeof k === "string" ? k.trim() : ""; };
