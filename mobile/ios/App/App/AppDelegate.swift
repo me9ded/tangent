@@ -1,5 +1,6 @@
 import UIKit
 import Capacitor
+import CapacitorBackgroundRunner
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -7,7 +8,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Override point for customization after application launch.
+        // Alerts while Tangent is closed: iOS runs public/alerts-runner.js now and then (BackgroundRunner
+        // in capacitor.config.json). iOS requires the task to be registered before launch finishes.
+        BackgroundRunnerPlugin.registerBackgroundTask()
         return true
     }
 

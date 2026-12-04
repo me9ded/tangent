@@ -67,6 +67,40 @@ export function checkAlert(a, q, now, today) {
   return "fired";
 }
 
+/** Checks every alert in a list of { sym, alerts } against the latest quotes (quoteOf(sym) gives one),
+    changing them in place. Returns what changed, in list order: [{ sym, alert, fired }], with fired
+    as firedText for an alert that went off now, or null for one that only armed. The page runs this
+    on every price; the iOS app also runs it in the background (mobile/runner/). */
+export function checkAll(list, quoteOf, now, today) {
+  const out = [];
+  for (const w of list) {
+    for (const a of w.alerts || []) {
+      const q = quoteOf(w.sym);
+      const r = checkAlert(a, q, now, today);
+      if (r) out.push({ sym: w.sym, alert: a, fired: r === "fired" ? firedText(w.sym, a, q) : null });
+    }
+  }
+  return out;
+}
+
+/** Whether an alert can still do something today: a price alert that's on, or a move alert that
+    hasn't gone off this session day. The background check only asks for these stocks' prices. */
+export const waiting = (a, today) => (a.kind === "move" ? a.firedDay !== today : a.on !== false);
+
+/** Copies onto an alert in the list what happened to it elsewhere (the background check): whether
+    it's on and armed, and when it went off. Only the same alert changes: same stock, id, kind and
+    value. Returns that alert, or null. */
+export function adopt(list, sym, seen) {
+  const s = cleanAlert(seen);
+  const w = s ? list.find((x) => x.sym === sym) : null;
+  const a = w ? (w.alerts || []).find((x) => x.id === s.id) : null;
+  if (!a || a.kind !== s.kind || a.value !== s.value) return null;
+  if (s.kind === "move") { if (s.firedDay) a.firedDay = s.firedDay; }
+  else { a.on = s.on; a.armed = s.armed; }
+  if (s.firedAt) a.firedAt = s.firedAt;
+  return a;
+}
+
 const pctNum = (v) => String(Math.round(v * 100) / 100);
 /** "Rises above $210.00", "Falls below $190.00", "Moves 5% in a day". */
 export function describeAlert(a) {

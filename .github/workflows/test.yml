@@ -58,6 +58,8 @@ jobs:
           cache-dependency-path: mobile/package-lock.json
       - run: npm ci
       - run: npm run build
+      # The background alert check, bundled, in a bare context like Capacitor's Background Runner.
+      - run: npm run check-runner
       - run: xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination "generic/platform=iOS Simulator" CODE_SIGNING_ALLOWED=NO build
 
   deploy:
