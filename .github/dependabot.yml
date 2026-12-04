@@ -1,0 +1,34 @@
+# Keeps Tangent's tools current: at most one pull request a month per folder (plus one for a new major
+# version of Capacitor), each tested by CI like any other change. The web app itself has no dependencies.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # Playwright, for the tests.
+  - package-ecosystem: npm
+    directory: /tests
+    schedule:
+      interval: monthly
+    groups:
+      tests:
+        patterns: ["*"]
+
+  # Capacitor, for the iOS app. Its packages move together, so they come as one pull request. A new major
+  # version comes separately: it usually needs `npx cap migrate` too, and CI's iOS build shows whether it does.
+  - package-ecosystem: npm
+    directory: /mobile
+    schedule:
+      interval: monthly
+    groups:
+      capacitor:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      capacitor-major:
+        patterns: ["*"]
+        update-types: ["major"]

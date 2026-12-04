@@ -58,6 +58,10 @@ Plain HTML, CSS and JavaScript modules. There's no build step.
 
 Every push to `main` runs the tests and, if they pass, deploys to GitHub Pages. CI builds the site with `tests/build-site.js`, which copies only the app's files and stamps the service worker's `VERSION` with the commit. The tests run against that exact build, and the same build is what gets deployed. Phones with Tangent open get a **Reload** prompt. A deployed version opens straight from the service worker's cache, so it starts instantly even on a bad connection. In the repo, `VERSION` stays `tangent-dev`, which fetches fresh files first so local editing works; don't change it by hand.
 
+GitHub Pages has to be set to deploy from **GitHub Actions** (Settings → Pages → Source), and the `github-pages` environment has to allow `main` (Settings → Environments). With the old "Deploy from a branch" setting, the deploy job is rejected and the site stays on the last version.
+
+CI also builds the iOS app for the Simulator on a Mac, so a change that breaks the app fails there too. The website doesn't wait for that build. Once a month, Dependabot opens pull requests for new versions of Playwright, Capacitor and the GitHub Actions the workflow uses.
+
 ## iOS app
 
 `mobile/` wraps the web app in [Capacitor](https://capacitorjs.com), so the same code runs as a real iPhone app. Inside the app, alerts show as iOS notifications (tapping one opens the stock), buzzes use the Taptic Engine, the status bar follows a Light or Dark choice from Settings, and there's no service worker or "Add to Home Screen". Nothing else differs, so the website's tests cover the app too, and `tests/native.spec.js` stands in for Capacitor to test the app-only parts.
@@ -78,7 +82,7 @@ Run `npm run build` again after changing the web app. To run it on your own iPho
 
 ## Running tests
 
-The tests drive the real app in Android Chrome and iPhone Safari engines against a fake Finnhub, so they need no key and no network. They run on every push in GitHub Actions.
+The tests drive the real app in Android Chrome and iPhone Safari engines against a fake Finnhub, so they need no key and no network. They run on every push and pull request in GitHub Actions, along with the iOS build.
 
 ```sh
 cd tests
