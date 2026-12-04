@@ -8,14 +8,14 @@
     "icon": "node scripts/make-icon.js && capacitor-assets generate --ios --iconBackgroundColor '#171723' --iconBackgroundColorDark '#171723' --splashBackgroundColor '#fbf9f6' --splashBackgroundColorDark '#101012'"
   },
   "dependencies": {
-    "@capacitor/core": "8.6.2",
-    "@capacitor/haptics": "8.0.2",
-    "@capacitor/ios": "8.6.2",
-    "@capacitor/local-notifications": "8.3.1",
-    "@capacitor/status-bar": "8.0.4"
+    "@capacitor/core": "9.0.0",
+    "@capacitor/haptics": "9.0.0",
+    "@capacitor/ios": "9.0.0",
+    "@capacitor/local-notifications": "9.0.0",
+    "@capacitor/status-bar": "9.0.2"
   },
   "devDependencies": {
     "@capacitor/assets": "4.0.0",
-    "@capacitor/cli": "8.6.2"
+    "@capacitor/cli": "9.0.0"
   }
 }
