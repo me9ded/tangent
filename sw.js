@@ -7,8 +7,6 @@
 const VERSION = "tangent-dev";
 const DEV = VERSION === "tangent-dev";
 const LOGOS = "tangent-logos";
-// Chart history from Twelve Data (kept across versions, like logos).
-const HISTORY = "tangent-history";
 const SHELL = [
   "./",
   "./index.html",
@@ -70,7 +68,8 @@ self.addEventListener("message", (e) => {
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== LOGOS && k !== HISTORY).map((k) => caches.delete(k))))
+      // Everything else goes, including caches earlier versions kept (such as "tangent-history").
+      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== LOGOS).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
